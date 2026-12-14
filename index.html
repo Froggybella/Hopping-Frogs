@@ -4,42 +4,384 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hopping Frogs</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%233c9b68'/%3E%3C/svg%3E">
 <style>
-:root{--ink:#17483e;--cream:#fff8d8;--gold:#ffdb70}*{box-sizing:border-box}body{margin:0;color:var(--ink);font-family:system-ui,sans-serif;background:linear-gradient(#98d5a7,#2f8177);min-height:100vh}header{background:#eff9df;border-bottom:4px solid #79bb7a;padding:12px 18px}nav{max-width:1100px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-size:1.35rem;font-weight:900}.top-account{max-width:1100px;margin:10px auto 0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}input,button{font:inherit;border:0;border-radius:999px;padding:10px 15px}button{background:var(--gold);color:var(--ink);font-weight:800;cursor:pointer}main{max-width:1000px;margin:18px auto;padding:0 12px}.hud{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.pill{background:var(--cream);border:2px solid #79bb7a;border-radius:999px;padding:8px 15px;font-weight:800}.game-wrap{position:relative;background:#83d0ae;border:5px solid #eff9df;border-radius:20px;overflow:hidden;box-shadow:0 8px 24px #17483e55}canvas{display:block;width:100%;height:auto;touch-action:none}.overlay{position:absolute;inset:0;background:#17483ecc;display:grid;place-items:center;text-align:center;padding:20px;color:white}.overlay[hidden]{display:none}.overlay>div{max-width:520px}.overlay h1{font-size:clamp(2rem,7vw,3.2rem);margin:.2em}.overlay p{font-size:1.1rem;line-height:1.5}.controls{display:flex;justify-content:center;gap:10px;margin:14px auto}.controls button{font-size:1.3rem;min-width:52px}.roster{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px}.frog-name{background:#eff9df;border-radius:999px;padding:5px 10px;font-weight:700}.frog-name.tagged{background:#d7c6ec;text-decoration:line-through}@media(max-width:600px){main{margin-top:10px}.controls button{min-width:48px;padding:9px}}
+:root{--ink:#17483e;--cream:#fff8d8;--gold:#ffdb70}*{box-sizing:border-box}body{margin:0;color:var(--ink);font-family:system-ui,sans-serif;background:linear-gradient(#98d5a7,#2f8177);min-height:100vh}header{background:#eff9df;border-bottom:4px solid #79bb7a;padding:12px 18px}nav{max-width:1100px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-size:1.35rem;font-weight:900}.top-account{max-width:1100px;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}#username{width:9rem;max-width:42vw}input,button{font:inherit;border:0;border-radius:999px;padding:10px 15px}button{background:var(--gold);color:var(--ink);font-weight:800;cursor:pointer}main{max-width:1000px;margin:18px auto;padding:0 12px}.hud{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.pill{background:var(--cream);border:2px solid #79bb7a;border-radius:999px;padding:8px 15px;font-weight:800}.mute{min-width:8.2rem}.game-wrap{position:relative;background:#83d0ae;border:5px solid #eff9df;border-radius:20px;overflow:hidden;box-shadow:0 8px 24px #17483e55;container-type:inline-size}canvas{display:block;width:100%;height:auto;touch-action:none}
+/* The start card sits on the pond. On a phone the pond is short, so the card
+   can scroll instead of clipping the Start Game button. */
+.overlay{position:absolute;inset:0;background:#17483ecc;display:flex;flex-direction:column;text-align:center;padding:16px;color:white;overflow-y:auto;overscroll-behavior:contain}.overlay[hidden]{display:none}.overlay>div{width:100%;max-width:520px;margin:auto}.overlay h1{font-size:clamp(2rem,7vw,3.2rem);margin:.2em 0}.overlay p{font-size:1.05rem;line-height:1.45;margin:.45em 0}.best-time{font-weight:800;color:var(--gold)}.cheer{font-weight:900;color:#fff4a8;margin:.2em 0}.cheer:empty{display:none}#start{margin-top:4px}.controls{display:flex;justify-content:center;gap:10px;margin:14px auto}.controls button{font-size:1.3rem;min-width:52px}.roster{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px}.frog-name{background:#eff9df;border-radius:999px;padding:5px 10px;font-weight:700}.frog-name.tagged{background:#d7c6ec;text-decoration:line-through}
+@container (max-width: 440px){
+  .overlay{padding:8px 10px}
+  .overlay h1{font-size:1.35rem;margin:0}
+  .overlay p{font-size:.88rem;line-height:1.28;margin:.28em 0}
+  #start{padding:8px 16px}
+}
+@media(max-width:600px){main{margin-top:8px}header{padding:8px 10px}.hud{gap:6px;margin-bottom:8px}.pill{padding:6px 10px}.controls{margin:10px auto}.controls button{min-width:48px;padding:9px}}
 </style>
 </head>
 <body>
 <header><nav><div class="brand">🐸 Hopping Frogs</div><div class="top-account"><strong>Player</strong><input id="username" maxlength="24" placeholder="Your username" aria-label="Your username"><button id="saveName" type="button">Save</button></div></nav></header>
-<main><div class="hud"><div class="pill" id="tagged">Frogs tagged: 0/9</div><div class="pill" id="status">Choose Start!</div></div><div class="game-wrap"><canvas id="game" width="960" height="600" tabindex="0" aria-label="Hopping Frogs tag game"></canvas><div class="overlay" id="overlay"><div><h1 id="overlayTitle">Hopping Frogs</h1><p id="overlayText">Move with arrow keys or WASD. If a bot tags you, you become It. If you are It, tag every frog—including bots and the player!</p><button id="start" type="button">Start Game</button></div></div></div><div class="controls" aria-label="Touch controls"><button data-dir="up" aria-label="Up">⬆️</button><button data-dir="left" aria-label="Left">⬅️</button><button data-dir="down" aria-label="Down">⬇️</button><button data-dir="right" aria-label="Right">➡️</button></div><div id="roster" class="roster" aria-label="Frogs"></div></main>
+<main>
+<div class="hud">
+  <div class="pill" id="tagged">Frogs tagged: 0/9</div>
+  <div class="pill" id="timer">Time: 00:00</div>
+  <div class="pill" id="status">Choose Start!</div>
+  <button id="mute" class="mute" type="button" aria-pressed="false">🔊 Sound on</button>
+</div>
+<div class="game-wrap">
+<canvas id="game" width="960" height="600" tabindex="0" aria-label="Hopping Frogs tag game"></canvas>
+<div class="overlay" id="overlay"><div>
+  <h1 id="overlayTitle">Hopping Frogs</h1>
+  <p id="overlayText">Move with arrow keys or WASD. If a bot tags you, you become It. If you are It, tag every frog—including bots and the player!</p>
+  <p id="bestTime" class="best-time">Best time: --:--</p>
+  <p id="cheer" class="cheer"></p>
+  <button id="start" type="button">Start Game</button>
+</div></div>
+</div>
+<div class="controls" aria-label="Touch controls"><button data-dir="up" aria-label="Up">⬆️</button><button data-dir="left" aria-label="Left">⬅️</button><button data-dir="down" aria-label="Down">⬇️</button><button data-dir="right" aria-label="Right">➡️</button></div>
+<div id="roster" class="roster" aria-label="Frogs"></div>
+</main>
 <script>
 'use strict';
 const NAMES=['Floppy','Bubbles','Froggy','Frankie','Franny','Freya','Fliflu','Flora','Bobby'];
 const COLORS=['#65ad4f','#54b8a2','#e993a5','#f2bd4b','#8b78cb','#ed8c52','#58a6d8','#a7bd4b','#db7cba'];
-const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),overlay=document.getElementById('overlay'),statusEl=document.getElementById('status'),taggedEl=document.getElementById('tagged'),username=document.getElementById('username');
+const BEST_KEY='hopping-frogs-best';
+const MUTE_KEY='hopping-frogs-muted';
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const overlay=document.getElementById('overlay');
+const statusEl=document.getElementById('status');
+const taggedEl=document.getElementById('tagged');
+const timerEl=document.getElementById('timer');
+const bestTimeEl=document.getElementById('bestTime');
+const cheerEl=document.getElementById('cheer');
+const username=document.getElementById('username');
+const startBtn=document.getElementById('start');
+const muteBtn=document.getElementById('mute');
+const overlayTitle=document.getElementById('overlayTitle');
+const overlayText=document.getElementById('overlayText');
 const obstacles=[{x:160,y:130,w:190,h:44},{x:610,y:125,w:180,h:44},{x:390,y:310,w:180,h:44},{x:155,y:455,w:155,h:38},{x:670,y:455,w:150,h:38}];
 const starts=[[90,90],[790,90],[90,530],[850,530],[290,220],[670,220],[350,520],[850,400],[540,250]];
 let player,bots=[],tagged=new Set(),itId='player',playerName='Player',running=false,lastTime=0,lastTag=0;
+let roundStart=0,lastBump=0,lastHop=0,tagLog=[];
 const keys={up:false,down:false,left:false,right:false};
-function makeFrog(name,id,x,y,index,isPlayer=false){return{x,y,r:isPlayer?22:20,speed:isPlayer?230:95+(index%3)*15,name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0}}
-function resetGame(){tagged=new Set();player=makeFrog(playerName,'player',420,280,-1,true);bots=NAMES.map((n,i)=>makeFrog(n,n,starts[i][0],starts[i][1],i));itId=Math.random()<.5?'player':bots[Math.floor(Math.random()*bots.length)].id;lastTag=0;updateHud();renderRoster();draw(performance.now())}
+
+// Sounds are synthesized here — no audio files. Nothing plays until Start Game.
+let audioCtx=null;
+let muted=localStorage.getItem(MUTE_KEY)==='1';
+
+function makeFrog(name,id,x,y,index,isPlayer=false){
+  return {x,y,r:isPlayer?22:20,speed:isPlayer?230:95+(index%3)*15,name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0};
+}
+function currentName(){return username.value.trim()||'Player'}
+function nameClash(name){return NAMES.some(bot=>bot.toLowerCase()===String(name).trim().toLowerCase())}
+// If your username is already a bot (Bobby), the list and your frog say You.
+function shownName(f){return f.id==='player'&&nameClash(playerName)?'You':f.name}
+
+function readBests(){
+  try{
+    const data=JSON.parse(localStorage.getItem(BEST_KEY)||'{}');
+    return data&&typeof data==='object'?data:{};
+  }catch(err){return {}}
+}
+function writeBests(data){
+  try{localStorage.setItem(BEST_KEY,JSON.stringify(data))}catch(err){}
+}
+function bestFor(name){
+  const value=readBests()[name];
+  return typeof value==='number'&&isFinite(value)&&value>=0?value:null;
+}
+function formatTime(ms){
+  const total=Math.max(0,Math.floor(ms/1000));
+  const m=Math.floor(total/60),s=total%60;
+  return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+function showBestTime(){
+  const best=bestFor(currentName());
+  bestTimeEl.textContent=best==null?'Best time: --:--':'Best time: '+formatTime(best);
+}
+function updateTimer(now){
+  const text='Time: '+formatTime(now-roundStart);
+  if(timerEl.textContent!==text)timerEl.textContent=text;
+}
+
+function resetGame(){
+  tagged=new Set();
+  tagLog=[];
+  player=makeFrog(playerName,'player',420,280,-1,true);
+  bots=NAMES.map((n,i)=>makeFrog(n,n,starts[i][0],starts[i][1],i));
+  itId=Math.random()<.5?'player':bots[Math.floor(Math.random()*bots.length)].id;
+  lastTag=0;
+  lastBump=0;
+  lastHop=0;
+  updateHud();
+  renderRoster();
+  draw();
+}
 function updateHud(){taggedEl.textContent=`Frogs tagged: ${tagged.size}/${NAMES.length}`}
-function renderRoster(){const r=document.getElementById('roster');r.replaceChildren();[...NAMES,playerName].forEach(n=>{const el=document.createElement('span');el.className='frog-name'+(tagged.has(n)?' tagged':'');el.textContent=n+(itId===n||itId==='player'&&n===playerName?' · IT':'');r.appendChild(el)})}
-function blocked(x,y,r){return x-r<15||x+r>945||y-r<15||y+r>585||obstacles.some(o=>x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h)}
-function move(f,dx,dy,dt){const len=Math.hypot(dx,dy);if(!len)return;const sx=dx/len*f.speed*dt,sy=dy/len*f.speed*dt;if(!blocked(f.x+sx,f.y,f.r))f.x+=sx;if(!blocked(f.x,f.y+sy,f.r))f.y+=sy}
-function chooseTarget(f,now){if(f.targetX===null||now>f.turnAt||Math.hypot(f.targetX-f.x,f.targetY-f.y)<25){for(let i=0;i<30;i++){const x=35+Math.random()*890,y=35+Math.random()*530;if(!blocked(x,y,f.r)){f.targetX=x;f.targetY=y;f.turnAt=now+1200+Math.random()*2000;break}}}}
+function renderRoster(){
+  const roster=document.getElementById('roster');
+  roster.replaceChildren();
+  for(const name of NAMES) addChip(roster,name,itId===name,tagged.has(name));
+  addChip(roster,shownName(player),itId==='player',false);
+}
+function addChip(roster,label,isIt,isTagged){
+  const el=document.createElement('span');
+  el.className='frog-name'+(isTagged?' tagged':'');
+  el.textContent=label+(isIt?' · IT':'');
+  roster.appendChild(el);
+}
+
+function hitsObstacle(x,y,r){return obstacles.some(o=>x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h)}
+function blocked(x,y,r){return x-r<15||x+r>945||y-r<15||y+r>585||hitsObstacle(x,y,r)}
+function move(f,dx,dy,dt,now){
+  const len=Math.hypot(dx,dy);
+  if(!len)return;
+  const sx=dx/len*f.speed*dt,sy=dy/len*f.speed*dt;
+  let bumped=false;
+  if(!blocked(f.x+sx,f.y,f.r))f.x+=sx;
+  else if(f.id==='player'&&hitsObstacle(f.x+sx,f.y,f.r))bumped=true;
+  if(!blocked(f.x,f.y+sy,f.r))f.y+=sy;
+  else if(f.id==='player'&&hitsObstacle(f.x,f.y+sy,f.r))bumped=true;
+  // Soft thud when the player hops into a log. Don't repeat it every frame.
+  if(bumped&&now-lastBump>280){lastBump=now;playBump()}
+}
+function chooseTarget(f,now){
+  if(f.targetX===null||now>f.turnAt||Math.hypot(f.targetX-f.x,f.targetY-f.y)<25){
+    for(let i=0;i<30;i++){
+      const x=35+Math.random()*890,y=35+Math.random()*530;
+      if(!blocked(x,y,f.r)){f.targetX=x;f.targetY=y;f.turnAt=now+1200+Math.random()*2000;break}
+    }
+  }
+}
 function allFrogs(){return [player,...bots]}
 function touching(a,b){return Math.hypot(a.x-b.x,a.y-b.y)<a.r+b.r-2}
-function tag(target,now){if(now-lastTag<700)return;itId=target.id;if(target.id!=='player'&&!tagged.has(target.name)){tagged.add(target.name);updateHud()}lastTag=now;renderRoster();statusEl.textContent=target.name+' is It! Tag another frog!';if(tagged.size===NAMES.length){running=false;statusEl.textContent='Pond champion!';document.getElementById('overlayTitle').textContent='Pond Champion!';document.getElementById('overlayText').textContent='Every bot frog has been tagged! Great hopping, '+playerName+'!';document.getElementById('start').textContent='Play Again';overlay.hidden=false}}
-function update(now,dt){if(!running)return;const frogs=allFrogs(),it=frogs.find(f=>f.id===itId);const playerDx=(keys.right?1:0)-(keys.left?1:0);const playerDy=(keys.down?1:0)-(keys.up?1:0);if(playerDx||playerDy){move(player,playerDx,playerDy,dt)}for(const f of frogs){if(f.id==='player')continue;if(f===it){const targets=frogs.filter(other=>other!==f);targets.sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y));const target=targets[0];if(target)move(f,target.x-f.x,target.y-f.y,dt)}else{chooseTarget(f,now);move(f,f.targetX-f.x,f.targetY-f.y,dt)}}if(it){for(const other of frogs){if(other!==it&&touching(it,other)){tag(other,now);break}}}}
-function drawFrog(f,isIt){ctx.save();ctx.translate(f.x,f.y);ctx.fillStyle=f.color;ctx.strokeStyle='#315f52';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,5,f.r*.95,f.r*.72,0,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.beginPath();ctx.arc(-f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);ctx.arc(f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='white';ctx.beginPath();ctx.arc(-f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);ctx.arc(f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);ctx.fill();ctx.fillStyle='#183d34';ctx.beginPath();ctx.arc(-f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);ctx.arc(f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);ctx.fill();ctx.fillStyle='#173b31';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText(f.name,0,f.r+21);if(isIt){ctx.fillStyle='#fff4a8';ctx.font='bold 14px system-ui';ctx.fillText('IT!',0,-f.r-14)}ctx.restore()}
-function draw(now){ctx.clearRect(0,0,960,600);ctx.fillStyle='#83d0ae';ctx.fillRect(0,0,960,600);ctx.strokeStyle='#65b98e';ctx.lineWidth=2;for(let x=25;x<960;x+=50)for(let y=25;y<600;y+=50){ctx.beginPath();ctx.ellipse(x+(y%100?12:0),y,17,8,.3,0,Math.PI*2);ctx.stroke()}obstacles.forEach(o=>{ctx.fillStyle='#a6a443';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#85c869';ctx.fillRect(o.x-4,o.y-8,o.w+8,8)});for(const f of allFrogs())drawFrog(f,f.id===itId)}
-function frame(now){const dt=lastTime?Math.min((now-lastTime)/1000,.04):0;lastTime=now;update(now,dt);draw(now);requestAnimationFrame(frame)}
-function saveName(){playerName=username.value.trim()||'Player';username.value=playerName;if(player){player.name=playerName;renderRoster()}}
-function startGame(){saveName();resetGame();running=true;lastTime=0;overlay.hidden=true;statusEl.textContent=itId==='player'?'You are It! Tag any frog!':itId+' is It — run away!';canvas.focus()}
+
+// A point counts only when you are It and you were hopping just now.
+// Bots tagging each other, or walking into a player who is standing still, do not score.
+function tag(by,target,now){
+  if(now-lastTag<700)return;
+  itId=target.id;
+  lastTag=now;
+  const playerHopped=lastHop>0&&now-lastHop<600;
+  const playerTagged=by.id==='player'&&target.id!=='player'&&playerHopped;
+  let counted=false;
+  if(playerTagged&&!tagged.has(target.name)){tagged.add(target.name);counted=true;updateHud()}
+  tagLog.push({by:by.id,target:target.id,counted});
+  renderRoster();
+  if(tagged.size===NAMES.length){win(now);return}
+  const who=target.id==='player'?'You are':target.name+' is';
+  statusEl.textContent=who+' It! Tag another frog!';
+  if(playerTagged)playRibbit();
+}
+function win(now){
+  running=false;
+  const elapsed=now-roundStart;
+  timerEl.textContent='Time: '+formatTime(elapsed);
+  const bests=readBests();
+  const prev=bestFor(playerName);
+  const isNew=prev==null||elapsed<prev;
+  // Fastest win for this username stays on this computer.
+  if(isNew){bests[playerName]=elapsed;writeBests(bests)}
+  statusEl.textContent=isNew?'New best time!':'Pond Champion!';
+  overlayTitle.textContent='Pond Champion!';
+  overlayText.textContent='Every bot frog has been tagged! Great hopping, '+playerName+'! Time: '+formatTime(elapsed)+'.';
+  cheerEl.textContent=isNew?'New best time!':'';
+  showBestTime();
+  startBtn.textContent='Play Again';
+  overlay.hidden=false;
+  playFanfare();
+}
+
+function update(now,dt){
+  if(!running)return;
+  // Arrow keys, WASD, and the touch buttons all set these flags.
+  if(keys.up||keys.down||keys.left||keys.right)lastHop=now;
+  const frogs=allFrogs(),it=frogs.find(f=>f.id===itId);
+  const playerDx=(keys.right?1:0)-(keys.left?1:0);
+  const playerDy=(keys.down?1:0)-(keys.up?1:0);
+  if(playerDx||playerDy)move(player,playerDx,playerDy,dt,now);
+  for(const f of frogs){
+    if(f.id==='player')continue;
+    if(f===it){
+      const targets=frogs.filter(other=>other!==f);
+      targets.sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y));
+      const target=targets[0];
+      if(target)move(f,target.x-f.x,target.y-f.y,dt,now);
+    }else{
+      chooseTarget(f,now);
+      move(f,f.targetX-f.x,f.targetY-f.y,dt,now);
+    }
+  }
+  if(it){
+    for(const other of frogs){
+      if(other!==it&&touching(it,other)){tag(it,other,now);break}
+    }
+  }
+}
+
+function drawFrog(f,isIt){
+  ctx.save();
+  ctx.translate(f.x,f.y);
+  ctx.fillStyle=f.color;
+  ctx.strokeStyle='#315f52';
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  ctx.ellipse(0,5,f.r*.95,f.r*.72,0,0,Math.PI*2);
+  ctx.fill();ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(-f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);
+  ctx.arc(f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);
+  ctx.fill();ctx.stroke();
+  ctx.fillStyle='white';
+  ctx.beginPath();
+  ctx.arc(-f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);
+  ctx.arc(f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle='#183d34';
+  ctx.beginPath();
+  ctx.arc(-f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
+  ctx.arc(f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle='#173b31';
+  ctx.font='bold 13px system-ui';
+  ctx.textAlign='center';
+  ctx.fillText(shownName(f),0,f.r+21);
+  if(isIt){ctx.fillStyle='#fff4a8';ctx.font='bold 14px system-ui';ctx.fillText('IT!',0,-f.r-14)}
+  ctx.restore();
+}
+function draw(){
+  ctx.clearRect(0,0,960,600);
+  ctx.fillStyle='#83d0ae';
+  ctx.fillRect(0,0,960,600);
+  ctx.strokeStyle='#65b98e';
+  ctx.lineWidth=2;
+  for(let x=25;x<960;x+=50)for(let y=25;y<600;y+=50){ctx.beginPath();ctx.ellipse(x+(y%100?12:0),y,17,8,.3,0,Math.PI*2);ctx.stroke()}
+  obstacles.forEach(o=>{ctx.fillStyle='#a6a443';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#85c869';ctx.fillRect(o.x-4,o.y-8,o.w+8,8)});
+  for(const f of allFrogs())drawFrog(f,f.id===itId);
+}
+function frame(now){
+  const dt=lastTime?Math.min((now-lastTime)/1000,.04):0;
+  lastTime=now;
+  update(now,dt);
+  if(running)updateTimer(now);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function saveName(){
+  playerName=currentName();
+  username.value=playerName;
+  if(player){player.name=playerName;renderRoster()}
+  showBestTime();
+}
+function startGame(){
+  saveName();
+  startAudio();
+  resetGame();
+  running=true;
+  roundStart=performance.now();
+  lastTime=0;
+  cheerEl.textContent='';
+  timerEl.textContent='Time: 00:00';
+  startBtn.textContent='Start Game';
+  overlay.hidden=true;
+  statusEl.textContent=itId==='player'?'You are It! Tag any frog!':itId+' is It — run away!';
+  showBestTime();
+  canvas.focus();
+}
+function typingInField(target){return !!(target&&target.matches&&target.matches('input,textarea'))}
 function keyDirection(key){return({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',W:'up',s:'down',S:'down',a:'left',A:'left',d:'right',D:'right'})[key]}
-window.addEventListener('keydown',e=>{const dir=keyDirection(e.key);if(dir&&!e.target.matches('input,textarea')){if(e.key.startsWith('Arrow'))e.preventEventPreventDefault();keys[dir]=true}});window.addEventListener('keyup',e=>{const dir=keyDirection(e.key);if(dir)keys[dir]=false});window.addEventListener('blur',()=>Object.keys(keys).forEach(k=>keys[k]=false));
-document.querySelectorAll('.controls button').forEach(button=>{const dir=button.dataset.dir;button.addEventListener('pointerdown',e=>{e.preventDefault();keys[dir]=true;button.setPointerCapture(e.pointerId)});const release=()=>keys[dir]=false;button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release)});
-document.getElementById('saveName').addEventListener('click',saveName);username.addEventListener('keydown',e=>{if(e.key==='Enter')saveName()});document.getElementById('start').addEventListener('click',startGame);resetGame();requestAnimationFrame(frame);
+
+function startAudio(){
+  // Browsers block sound until a click. Start Game is that click.
+  try{
+    if(!audioCtx){
+      const AudioCtx=window.AudioContext||window.webkitAudioContext;
+      if(!AudioCtx)return;
+      audioCtx=new AudioCtx();
+    }
+    if(audioCtx.state==='suspended')audioCtx.resume();
+  }catch(err){audioCtx=null}
+}
+function tone(when,freq,length,type,volume,endFreq){
+  if(muted||!audioCtx)return;
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type=type;
+  osc.frequency.setValueAtTime(freq,when);
+  if(endFreq)osc.frequency.exponentialRampToValueAtTime(endFreq,when+length);
+  gain.gain.setValueAtTime(volume,when);
+  gain.gain.exponentialRampToValueAtTime(0.001,when+length);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(when);
+  osc.stop(when+length+0.02);
+}
+function playRibbit(){
+  if(muted||!audioCtx)return;
+  const t=audioCtx.currentTime;
+  tone(t,620,0.08,'sine',0.12,340);
+  tone(t+0.1,380,0.12,'triangle',0.1,190);
+}
+function playBump(){
+  if(muted||!audioCtx)return;
+  tone(audioCtx.currentTime,150,0.08,'sine',0.06,80);
+}
+function playFanfare(){
+  if(muted||!audioCtx)return;
+  const t=audioCtx.currentTime;
+  [523,659,784,1047].forEach((freq,i)=>tone(t+i*0.13,freq,0.2,'triangle',0.1));
+}
+function showMute(){
+  muteBtn.textContent=muted?'🔇 Muted':'🔊 Sound on';
+  muteBtn.setAttribute('aria-pressed',muted?'true':'false');
+  muteBtn.setAttribute('aria-label',muted?'Unmute sounds':'Mute sounds');
+}
+
+window.addEventListener('keydown',e=>{
+  const dir=keyDirection(e.key);
+  if(!dir||typingInField(e.target))return;
+  // Arrow keys scroll the page. Stop that, then remember the key.
+  if(e.key.startsWith('Arrow'))e.preventDefault();
+  keys[dir]=true;
+});
+window.addEventListener('keyup',e=>{const dir=keyDirection(e.key);if(dir)keys[dir]=false});
+window.addEventListener('blur',()=>Object.keys(keys).forEach(k=>keys[k]=false));
+document.querySelectorAll('.controls button').forEach(button=>{
+  const dir=button.dataset.dir;
+  button.addEventListener('pointerdown',e=>{e.preventDefault();keys[dir]=true;button.setPointerCapture(e.pointerId)});
+  const release=()=>keys[dir]=false;
+  button.addEventListener('pointerup',release);
+  button.addEventListener('pointercancel',release);
+  button.addEventListener('lostpointercapture',release);
+});
+document.getElementById('saveName').addEventListener('click',saveName);
+username.addEventListener('keydown',e=>{if(e.key==='Enter')saveName()});
+username.addEventListener('input',showBestTime);
+startBtn.addEventListener('click',startGame);
+muteBtn.addEventListener('click',()=>{
+  muted=!muted;
+  try{localStorage.setItem(MUTE_KEY,muted?'1':'0')}catch(err){}
+  showMute();
+  // Unmute uses the audio already started by Start Game. It does not start audio early.
+  if(!muted&&audioCtx&&audioCtx.state==='suspended')audioCtx.resume();
+});
+
+// Class tests can read the pond. This does not change the rules.
+window.pond={
+  frogs(){return allFrogs().map(f=>({id:f.id,name:f.name,x:f.x,y:f.y}))},
+  taggedCount(){return tagged.size},
+  taggedNames(){return [...tagged]},
+  tagLog(){return tagLog.slice()},
+  running(){return running},
+  itId(){return itId},
+  audioStarted(){return !!audioCtx}
+};
+
+showMute();
+showBestTime();
+resetGame();
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
