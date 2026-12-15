@@ -55,6 +55,10 @@ const MUTE_KEY='hopping-frogs-muted';
 const MAX_LEVEL=5;
 // Player hops at 230. Level 1 flees slowly enough for a kid to catch. Each later level is faster.
 const FLEE_SPEED=[64,102,140,172,198];
+// Centers closer than this get a push apart. Frog bodies are about 40 wide.
+const COMFORT=104;
+// Each computer frog keeps a spot on a ring around the player so they don't share one corner.
+const SPREAD=250;
 const HOP_LENGTH=68;
 const POND_W=960,POND_H=600;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
@@ -84,7 +88,7 @@ let muted=localStorage.getItem(MUTE_KEY)==='1';
 
 function botSpeed(index){return FLEE_SPEED[level-1]+(index%3)*5}
 function makeFrog(name,id,x,y,index,isPlayer=false){
-  return {x,y,r:isPlayer?22:20,speed:isPlayer?230:botSpeed(index),name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0,hopDist:0,air:0,hopping:false,fleeJitter:0};
+  return {x,y,r:isPlayer?22:20,speed:isPlayer?230:botSpeed(index),name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0,hopDist:0,air:0,hopping:false,fleeJitter:0,slot:(index+.5)/NAMES.length*Math.PI*2};
 }
 function currentName(){return username.value.trim()||'Player'}
 function nameClash(name){return NAMES.some(bot=>bot.toLowerCase()===String(name).trim().toLowerCase())}
@@ -216,28 +220,53 @@ function move(f,dx,dy,dt,now){
   return Math.sqrt(moved);
 }
 function allFrogs(){return [player,...bots]}
-function fleeFromPlayer(f,now,dt){
-  if(now>f.turnAt){
-    f.fleeJitter=(Math.random()-.5)*.8;
-    f.turnAt=now+450+Math.random()*700;
+function wrapDist(a,b){return Math.hypot(wrapDelta(a.x,b.x,POND_W),wrapDelta(a.y,b.y,POND_H))}
+// Push away from nearby frogs, including frozen ones, using the short wrap.
+function separation(f){
+  let sx=0,sy=0;
+  for(const other of bots){
+    if(other===f)continue;
+    const ox=wrapDelta(other.x,f.x,POND_W),oy=wrapDelta(other.y,f.y,POND_H);
+    const dist=Math.hypot(ox,oy);
+    if(dist<1){
+      sx+=Math.cos(f.slot);
+      sy+=Math.sin(f.slot);
+      continue;
+    }
+    if(dist>=COMFORT)continue;
+    const closeness=Math.min(4,COMFORT/dist-1);
+    const weight=closeness*closeness*(isFrozen(other)?1.5:1);
+    sx+=(ox/dist)*weight;
+    sy+=(oy/dist)*weight;
   }
-  // Away from the player along the shortest wrap, so an edge is not a trap or a shortcut into them.
-  let dx=-wrapDelta(f.x,player.x,POND_W),dy=-wrapDelta(f.y,player.y,POND_H);
-  if(Math.hypot(dx,dy)<1){dx=1;dy=0}
-  const len=Math.hypot(dx,dy)||1;
-  dx/=len;dy/=len;
-  const j=f.fleeJitter||0;
-  const rx=dx*Math.cos(j)-dy*Math.sin(j);
-  const ry=dx*Math.sin(j)+dy*Math.cos(j);
-  const x0=f.x,y0=f.y;
-  move(f,rx,ry,dt,now);
-  const slipped=Math.hypot(wrapDelta(x0,f.x,POND_W),wrapDelta(y0,f.y,POND_H));
-  // A hedge can pin a frog. Slip sideways instead of sticking.
-  if(slipped<.35)move(f,-ry,rx,dt,now);
+  return {x:sx,y:sy};
 }
-function touching(a,b){
-  return Math.hypot(wrapDelta(a.x,b.x,POND_W),wrapDelta(a.y,b.y,POND_H))<a.r+b.r-2;
+function fleeVector(f,now){
+  if(now>f.turnAt){
+    f.fleeJitter=(Math.random()-.5)*.15;
+    f.turnAt=now+800+Math.random()*900;
+  }
+  const fromX=wrapDelta(player.x,f.x,POND_W),fromY=wrapDelta(player.y,f.y,POND_H);
+  const distP=Math.hypot(fromX,fromY);
+  // A spot on the ring around the player. Wrap so the spot stays on the pond.
+  const slotX=wrapCoord(player.x+Math.cos(f.slot)*SPREAD,POND_W);
+  const slotY=wrapCoord(player.y+Math.sin(f.slot)*SPREAD,POND_H);
+  let rx=wrapDelta(f.x,slotX,POND_W)/90;
+  let ry=wrapDelta(f.y,slotY,POND_H)/90;
+  // Up close, bolt straight away. The ring still keeps the others spread out.
+  if(distP<170){
+    const urgency=1.5+(170-distP)/170*2;
+    rx=(fromX/(distP||1))*urgency;
+    ry=(fromY/(distP||1))*urgency;
+  }
+  rx+=-Math.sin(f.slot)*.3+(f.fleeJitter||0);
+  ry+=Math.cos(f.slot)*.3;
+  const sep=separation(f);
+  rx+=sep.x*2;
+  ry+=sep.y*2;
+  return {x:rx,y:ry};
 }
+function touching(a,b){return wrapDist(a,b)<a.r+b.r-2}
 
 // The player is always It. A tag counts when they are moving and touch a frog
 // that is not frozen yet. That frog stops for the rest of the level and is worth
@@ -304,10 +333,17 @@ function update(now,dt){
   let traveled=0;
   if(playerDx||playerDy)traveled=move(player,playerDx,playerDy,dt,now);
   updatePlayerHop(traveled,dt);
-  for(const f of bots){
-    // Frozen frogs stay where they were tagged for the rest of the level.
-    if(isFrozen(f))continue;
-    fleeFromPlayer(f,now,dt);
+  // Steer from this frame's positions, then move, so one frog doesn't always shove the next.
+  const movers=bots.filter(f=>!isFrozen(f));
+  const plans=movers.map(f=>({f,dir:fleeVector(f,now)}));
+  for(const plan of plans){
+    const x0=plan.f.x,y0=plan.f.y;
+    move(plan.f,plan.dir.x,plan.dir.y,dt,now);
+    const slipped=Math.hypot(wrapDelta(x0,plan.f.x,POND_W),wrapDelta(y0,plan.f.y,POND_H));
+    if(slipped<.35){
+      const sign=Math.cos(plan.f.slot)<0?-1:1;
+      move(plan.f,-plan.dir.y*sign,plan.dir.x*sign,dt,now);
+    }
   }
   for(const other of bots){
     if(isFrozen(other))continue;
