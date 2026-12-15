@@ -23,18 +23,20 @@
 <header><nav><div class="brand">🐸 Hopping Frogs</div><div class="top-account"><strong>Player</strong><input id="username" maxlength="30" placeholder="Your username" aria-label="Your username"><button id="saveName" type="button">Save</button></div></nav></header>
 <main>
 <div class="hud">
+  <div class="pill" id="level">Level 1/5</div>
   <div class="pill" id="tagged">Frogs tagged: 0/9</div>
   <div class="pill" id="timer">Time: 00:00</div>
   <div class="pill" id="status">Choose Start!</div>
-  <div class="pill" id="Coins">0 coins!</div>
+  <div class="pill" id="Coins">0 coins! Total: 0</div>
   <button id="mute" class="mute" type="button" aria-pressed="false">🔊 Sound on</button>
 </div>
 <div class="game-wrap">
 <canvas id="game" width="960" height="600" tabindex="0" aria-label="Hopping Frogs tag game"></canvas>
 <div class="overlay" id="overlay"><div>
   <h1 id="overlayTitle">Hopping Frogs</h1>
-  <p id="overlayText">Move with arrow keys or WASD. You are It for the whole round. Hop into each frog to freeze it and earn one coin!</p>
-  <p id="bestTime" class="best-time">Best time: --:--</p>
+  <p id="overlayText">Move with arrow keys or WASD. You are It on every level. Hop into each frog to freeze it and earn one coin! Frogs run away, and they get faster up to Level 5. Coins stay saved with your name.</p>
+  <p id="bestTime" class="best-time">Level 1 best: --:--</p>
+  <p id="highest" class="best-time">Highest level: —</p>
   <p id="cheer" class="cheer"></p>
   <button id="start" type="button">Start Game</button>
 </div></div>
@@ -47,14 +49,22 @@
 const NAMES=['Floppy','Bubbles','Froggy','Frankie','Franny','Freya','Fliflu','Flora','Bobby'];
 const COLORS=['#65ad4f','#54b8a2','#e993a5','#f2bd4b','#8b78cb','#ed8c52','#58a6d8','#a7bd4b','#db7cba'];
 const BEST_KEY='hopping-frogs-best';
+const COIN_KEY='hopping-frogs-coins';
+const LEVEL_KEY='hopping-frogs-level';
 const MUTE_KEY='hopping-frogs-muted';
+const MAX_LEVEL=5;
+// Player hops at 230. Level 1 flees slowly enough for a kid to catch. Each later level is faster.
+const FLEE_SPEED=[64,102,140,172,198];
+const HOP_LENGTH=68;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const overlay=document.getElementById('overlay');
 const statusEl=document.getElementById('status');
 const taggedEl=document.getElementById('tagged');
 const coinsEl=document.getElementById('Coins');
+const levelEl=document.getElementById('level');
 const timerEl=document.getElementById('timer');
 const bestTimeEl=document.getElementById('bestTime');
+const highestEl=document.getElementById('highest');
 const cheerEl=document.getElementById('cheer');
 const username=document.getElementById('username');
 const startBtn=document.getElementById('start');
@@ -64,33 +74,67 @@ const overlayText=document.getElementById('overlayText');
 const obstacles=[{x:160,y:130,w:190,h:44},{x:610,y:125,w:180,h:44},{x:390,y:310,w:180,h:44},{x:155,y:455,w:155,h:38},{x:670,y:455,w:150,h:38}];
 const starts=[[90,90],[790,90],[90,530],[850,530],[290,220],[670,220],[350,520],[850,400],[540,250]];
 let player,bots=[],tagged=new Set(),itId='player',playerName='Player',running=false,lastTime=0,lastTag=0;
-let roundStart=0,lastBump=0,lastHop=0,tagLog=[];
+let roundStart=0,lastBump=0,lastHop=0,tagLog=[],level=1,overlayMode='start';
 const keys={up:false,down:false,left:false,right:false};
 
 // Sounds are synthesized here — no audio files. Nothing plays until Start Game.
 let audioCtx=null;
 let muted=localStorage.getItem(MUTE_KEY)==='1';
 
+function botSpeed(index){return FLEE_SPEED[level-1]+(index%3)*5}
 function makeFrog(name,id,x,y,index,isPlayer=false){
-  return {x,y,r:isPlayer?22:20,speed:isPlayer?230:95+(index%3)*15,name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0};
+  return {x,y,r:isPlayer?22:20,speed:isPlayer?230:botSpeed(index),name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0,hopDist:0,air:0,hopping:false,fleeJitter:0};
 }
 function currentName(){return username.value.trim()||'Player'}
 function nameClash(name){return NAMES.some(bot=>bot.toLowerCase()===String(name).trim().toLowerCase())}
 // If your username is already a bot (Bobby), the list and your frog say You.
 function shownName(f){return f.id==='player'&&nameClash(playerName)?'You':f.name}
 
-function readBests(){
+function readMap(key){
   try{
-    const data=JSON.parse(localStorage.getItem(BEST_KEY)||'{}');
+    const data=JSON.parse(localStorage.getItem(key)||'{}');
     return data&&typeof data==='object'?data:{};
   }catch(err){return {}}
 }
-function writeBests(data){
-  try{localStorage.setItem(BEST_KEY,JSON.stringify(data))}catch(err){}
+function writeMap(key,data){
+  try{localStorage.setItem(key,JSON.stringify(data))}catch(err){}
 }
-function bestFor(name){
+function readBests(){return readMap(BEST_KEY)}
+function writeBests(data){writeMap(BEST_KEY,data)}
+// Older games stored one number per name. That time belongs to Level 1.
+function levelsFor(name){
   const value=readBests()[name];
+  if(typeof value==='number'&&isFinite(value)&&value>=0)return{1:value};
+  if(value&&typeof value==='object')return Object.assign({},value);
+  return {};
+}
+function bestForLevel(name,lvl){
+  const value=levelsFor(name)[lvl];
   return typeof value==='number'&&isFinite(value)&&value>=0?value:null;
+}
+function saveBest(name,lvl,ms){
+  const all=readBests();
+  const levels=levelsFor(name);
+  levels[lvl]=ms;
+  all[name]=levels;
+  writeBests(all);
+}
+function coinTotalFor(name){
+  const value=readMap(COIN_KEY)[name];
+  return typeof value==='number'&&isFinite(value)&&value>=0?Math.floor(value):0;
+}
+function awardCoin(name){
+  const all=readMap(COIN_KEY);
+  all[name]=coinTotalFor(name)+1;
+  writeMap(COIN_KEY,all);
+}
+function highestFor(name){
+  const value=readMap(LEVEL_KEY)[name];
+  return typeof value==='number'&&isFinite(value)&&value>=1?Math.min(MAX_LEVEL,Math.floor(value)):0;
+}
+function noteCleared(name,lvl){
+  const all=readMap(LEVEL_KEY);
+  if(lvl>highestFor(name)){all[name]=lvl;writeMap(LEVEL_KEY,all)}
 }
 function formatTime(ms){
   const total=Math.max(0,Math.floor(ms/1000));
@@ -98,20 +142,25 @@ function formatTime(ms){
   return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
 }
 function showBestTime(){
-  const best=bestFor(currentName());
-  bestTimeEl.textContent=best==null?'Best time: --:--':'Best time: '+formatTime(best);
+  const best=bestForLevel(currentName(),level);
+  bestTimeEl.textContent=best==null?'Level '+level+' best: --:--':'Level '+level+' best: '+formatTime(best);
 }
+function showHighest(){
+  const n=highestFor(currentName());
+  highestEl.textContent=n?'Highest level: '+n:'Highest level: —';
+}
+function showProfile(){showBestTime();showHighest();updateHud()}
 function updateTimer(now){
   const text='Time: '+formatTime(now-roundStart);
   if(timerEl.textContent!==text)timerEl.textContent=text;
 }
 
-function resetGame(){
+function placeFrogs(){
   tagged=new Set();
   tagLog=[];
   player=makeFrog(playerName,'player',420,280,-1,true);
   bots=NAMES.map((n,i)=>makeFrog(n,n,starts[i][0],starts[i][1],i));
-  // The human is It for the whole round. Computer frogs never take the role.
+  // The human is It for the whole game. Computer frogs never take the role.
   itId='player';
   lastTag=0;
   lastBump=0;
@@ -120,12 +169,12 @@ function resetGame(){
   renderRoster();
   draw();
 }
-// One coin per frog frozen this round. Best time is the only score kept for a
-// username, so coins go back to zero when a new round starts.
+// This level's count resets when the level starts. The Total is the username's saved coins.
 function coinsPhrase(n){return n+' '+(n===1?'coin':'coins')}
 function updateHud(){
   taggedEl.textContent=`Frogs tagged: ${tagged.size}/${NAMES.length}`;
-  coinsEl.textContent=coinsPhrase(tagged.size)+'!';
+  coinsEl.textContent=coinsPhrase(tagged.size)+'! Total: '+coinTotalFor(currentName());
+  levelEl.textContent='Level '+level+'/'+MAX_LEVEL;
 }
 function isFrozen(f){return tagged.has(f.id)}
 function renderRoster(){
@@ -155,64 +204,95 @@ function move(f,dx,dy,dt,now){
   // Soft thud when the player hops into a log. Don't repeat it every frame.
   if(bumped&&now-lastBump>280){lastBump=now;playBump()}
 }
-function chooseTarget(f,now){
-  if(f.targetX===null||now>f.turnAt||Math.hypot(f.targetX-f.x,f.targetY-f.y)<25){
-    for(let i=0;i<30;i++){
-      const x=35+Math.random()*890,y=35+Math.random()*530;
-      if(!blocked(x,y,f.r)){f.targetX=x;f.targetY=y;f.turnAt=now+1200+Math.random()*2000;break}
-    }
-  }
-}
 function allFrogs(){return [player,...bots]}
+function fleeFromPlayer(f,now,dt){
+  if(now>f.turnAt){
+    f.fleeJitter=(Math.random()-.5)*.8;
+    f.turnAt=now+450+Math.random()*700;
+  }
+  let dx=f.x-player.x,dy=f.y-player.y;
+  if(Math.hypot(dx,dy)<1){dx=1;dy=0}
+  const len=Math.hypot(dx,dy)||1;
+  dx/=len;dy/=len;
+  const j=f.fleeJitter||0;
+  const rx=dx*Math.cos(j)-dy*Math.sin(j);
+  const ry=dx*Math.sin(j)+dy*Math.cos(j);
+  const x0=f.x,y0=f.y;
+  move(f,rx,ry,dt,now);
+  // A log or the bank can pin a frog. Slip sideways instead of sticking.
+  if(Math.hypot(f.x-x0,f.y-y0)<.35)move(f,-ry,rx,dt,now);
+}
 function touching(a,b){return Math.hypot(a.x-b.x,a.y-b.y)<a.r+b.r-2}
 
-// The player is always It. A tag counts when they are hopping and touch a frog
-// that is not frozen yet. That frog stops for the rest of the round and is worth
-// one coin. Computer frogs never become It and never tag anyone.
+// The player is always It. A tag counts when they are moving and touch a frog
+// that is not frozen yet. That frog stops for the rest of the level and is worth
+// one saved coin. Computer frogs never become It and never tag anyone.
 function tag(by,target,now){
   if(by.id!=='player'||target.id==='player'||isFrozen(target))return;
   if(now-lastTag<700)return;
   if(!(lastHop>0&&now-lastHop<600))return;
   lastTag=now;
   tagged.add(target.id);
+  awardCoin(playerName);
   tagLog.push({by:by.id,target:target.id,counted:true});
   updateHud();
   renderRoster();
   playRibbit();
-  if(tagged.size===NAMES.length){win(now);return}
+  if(tagged.size===NAMES.length){finishLevel(now);return}
   statusEl.textContent=target.name+' is frozen! Tag another frog!';
 }
-function win(now){
+function finishLevel(now){
   running=false;
   const elapsed=now-roundStart;
   timerEl.textContent='Time: '+formatTime(elapsed);
-  const bests=readBests();
-  const prev=bestFor(playerName);
+  const prev=bestForLevel(playerName,level);
   const isNew=prev==null||elapsed<prev;
-  // Fastest time to freeze every frog stays on this computer for this username.
-  if(isNew){bests[playerName]=elapsed;writeBests(bests)}
-  statusEl.textContent=isNew?'New best time!':'Pond Champion!';
-  overlayTitle.textContent='Pond Champion!';
-  overlayText.textContent='Every frog is frozen! Great hopping, '+playerName+'! You earned '+coinsPhrase(tagged.size)+' in '+formatTime(elapsed)+'.';
+  // Fastest clear of this level stays on this computer for this username.
+  if(isNew)saveBest(playerName,level,elapsed);
+  noteCleared(playerName,level);
   cheerEl.textContent=isNew?'New best time!':'';
-  showBestTime();
-  startBtn.textContent='Play Again';
+  showProfile();
+  if(level>=MAX_LEVEL){
+    overlayMode='final';
+    statusEl.textContent=isNew?'New best time!':'Pond Champion!';
+    overlayTitle.textContent='Pond Champion!';
+    overlayText.textContent='You cleared all 5 levels! Great hopping, '+playerName+'! Level 5 took '+formatTime(elapsed)+'. Your coins stay saved.';
+    startBtn.textContent='Play Again';
+  }else{
+    overlayMode='next';
+    statusEl.textContent=isNew?'New best time!':'Level '+level+' complete!';
+    overlayTitle.textContent='Level '+level+' complete!';
+    overlayText.textContent='Every frog is frozen! You earned '+coinsPhrase(tagged.size)+' in '+formatTime(elapsed)+'. Level '+(level+1)+' frogs run away faster.';
+    startBtn.textContent='Next Level';
+  }
   overlay.hidden=false;
   playFanfare();
 }
 
+function updatePlayerHop(moved,dt){
+  if(moved>.4){
+    player.hopping=true;
+    player.hopDist+=moved;
+    const t=(player.hopDist%HOP_LENGTH)/HOP_LENGTH;
+    player.air=Math.sin(t*Math.PI);
+  }else{
+    player.hopping=false;
+    player.air=Math.max(0,(player.air||0)-dt*7);
+  }
+}
 function update(now,dt){
   if(!running)return;
   // Arrow keys, WASD, and the touch buttons all set these flags.
   if(keys.up||keys.down||keys.left||keys.right)lastHop=now;
   const playerDx=(keys.right?1:0)-(keys.left?1:0);
   const playerDy=(keys.down?1:0)-(keys.up?1:0);
+  const x0=player.x,y0=player.y;
   if(playerDx||playerDy)move(player,playerDx,playerDy,dt,now);
+  updatePlayerHop(Math.hypot(player.x-x0,player.y-y0),dt);
   for(const f of bots){
-    // Frozen frogs stay where they were tagged for the rest of the round.
+    // Frozen frogs stay where they were tagged for the rest of the level.
     if(isFrozen(f))continue;
-    chooseTarget(f,now);
-    move(f,f.targetX-f.x,f.targetY-f.y,dt,now);
+    fleeFromPlayer(f,now,dt);
   }
   for(const other of bots){
     if(isFrozen(other))continue;
@@ -222,8 +302,21 @@ function update(now,dt){
 
 function drawFrog(f,isIt){
   const frozen=isFrozen(f);
+  const air=f.id==='player'?(f.air||0):0;
+  const squash=f.id==='player'&&f.hopping&&air<.35?(0.35-air)/.35:0;
+  const scaleX=1+squash*.3-air*.18;
+  const scaleY=1-squash*.24+air*.32;
   ctx.save();
   ctx.translate(f.x,f.y);
+  if(f.id==='player'){
+    ctx.fillStyle='rgba(23,72,62,'+(0.2+(1-air)*.16)+')';
+    ctx.beginPath();
+    ctx.ellipse(0,f.r*.62,f.r*(.42+(1-air)*.4),f.r*.2,0,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.translate(0,-air*34);
+  ctx.save();
+  ctx.scale(scaleX,scaleY);
   ctx.fillStyle=frozen?'#b7e3f2':f.color;
   ctx.strokeStyle=frozen?'#e9f8ff':'#315f52';
   ctx.lineWidth=frozen?4:3;
@@ -252,6 +345,7 @@ function drawFrog(f,isIt){
   ctx.arc(-f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
   ctx.arc(f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
   ctx.fill();
+  ctx.restore();
   ctx.fillStyle=frozen?'#1d4e63':'#173b31';
   ctx.font='bold 13px system-ui';
   ctx.textAlign='center';
@@ -275,7 +369,8 @@ function draw(){
   ctx.lineWidth=2;
   for(let x=25;x<960;x+=50)for(let y=25;y<600;y+=50){ctx.beginPath();ctx.ellipse(x+(y%100?12:0),y,17,8,.3,0,Math.PI*2);ctx.stroke()}
   obstacles.forEach(o=>{ctx.fillStyle='#a6a443';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#85c869';ctx.fillRect(o.x-4,o.y-8,o.w+8,8)});
-  for(const f of allFrogs())drawFrog(f,f.id==='player');
+  for(const f of bots)drawFrog(f,false);
+  if(player)drawFrog(player,true);
 }
 function frame(now){
   const dt=lastTime?Math.min((now-lastTime)/1000,.04):0;
@@ -290,22 +385,26 @@ function saveName(){
   playerName=currentName();
   username.value=playerName;
   if(player){player.name=playerName;renderRoster()}
-  showBestTime();
+  showProfile();
 }
-function startGame(){
-  saveName();
-  startAudio();
-  resetGame();
+function beginLevel(n){
+  level=n;
+  overlayMode='play';
+  placeFrogs();
   running=true;
   roundStart=performance.now();
   lastTime=0;
   cheerEl.textContent='';
   timerEl.textContent='Time: 00:00';
-  startBtn.textContent='Start Game';
   overlay.hidden=true;
-  statusEl.textContent='You are It! Tag a frog to freeze it!';
-  showBestTime();
+  statusEl.textContent='Level '+level+' · You are It! Tag a frog to freeze it!';
+  showProfile();
   canvas.focus();
+}
+function beginRun(){
+  saveName();
+  startAudio();
+  beginLevel(1);
 }
 function typingInField(target){return !!(target&&target.matches&&target.matches('input,textarea'))}
 function keyDirection(key){return({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',W:'up',s:'down',S:'down',a:'left',A:'left',d:'right',D:'right'})[key]}
@@ -375,8 +474,11 @@ document.querySelectorAll('.controls button').forEach(button=>{
 });
 document.getElementById('saveName').addEventListener('click',saveName);
 username.addEventListener('keydown',e=>{if(e.key==='Enter')saveName()});
-username.addEventListener('input',showBestTime);
-startBtn.addEventListener('click',startGame);
+username.addEventListener('input',showProfile);
+startBtn.addEventListener('click',()=>{
+  if(overlayMode==='next'){saveName();startAudio();beginLevel(level+1)}
+  else beginRun();
+});
 muteBtn.addEventListener('click',()=>{
   muted=!muted;
   try{localStorage.setItem(MUTE_KEY,muted?'1':'0')}catch(err){}
@@ -393,12 +495,17 @@ window.pond={
   tagLog(){return tagLog.slice()},
   running(){return running},
   itId(){return itId},
-  audioStarted(){return !!audioCtx}
+  audioStarted(){return !!audioCtx},
+  level(){return level},
+  coinTotal(name){return coinTotalFor(name||currentName())},
+  highestLevel(name){return highestFor(name||currentName())},
+  playerAir(){return player?player.air||0:0},
+  speeds(){return bots.map(f=>({id:f.id,speed:f.speed}))}
 };
 
 showMute();
-showBestTime();
-resetGame();
+showProfile();
+placeFrogs();
 requestAnimationFrame(frame);
 </script>
 </body>
