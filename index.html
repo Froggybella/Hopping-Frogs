@@ -9,7 +9,7 @@
 :root{--ink:#17483e;--cream:#fff8d8;--gold:#ffdb70}*{box-sizing:border-box}body{margin:0;color:var(--ink);font-family:system-ui,sans-serif;background:linear-gradient(#98d5a7,#2f8177);min-height:100vh}header{background:#eff9df;border-bottom:4px solid #79bb7a;padding:12px 18px}nav{max-width:1100px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-size:1.35rem;font-weight:900}.top-account{max-width:1100px;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}#username{width:9rem;max-width:42vw}input,button{font:inherit;border:0;border-radius:999px;padding:10px 15px}button{background:var(--gold);color:var(--ink);font-weight:800;cursor:pointer}main{max-width:1000px;margin:18px auto;padding:0 12px}.hud{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.pill{background:var(--cream);border:2px solid #79bb7a;border-radius:999px;padding:8px 15px;font-weight:800}.mute{min-width:8.2rem}.game-wrap{position:relative;background:#83d0ae;border:5px solid #eff9df;border-radius:20px;overflow:hidden;box-shadow:0 8px 24px #17483e55;container-type:inline-size}canvas{display:block;width:100%;height:auto;touch-action:none}
 /* The start card sits on the pond. On a phone the pond is short, so the card
    can scroll instead of clipping the Start Game button. */
-.overlay{position:absolute;inset:0;background:#17483ecc;display:flex;flex-direction:column;text-align:center;padding:16px;color:white;overflow-y:auto;overscroll-behavior:contain}.overlay[hidden]{display:none}.overlay>div{width:100%;max-width:520px;margin:auto}.overlay h1{font-size:clamp(2rem,7vw,3.2rem);margin:.2em 0}.overlay p{font-size:1.05rem;line-height:1.45;margin:.45em 0}.best-time{font-weight:800;color:var(--gold)}.cheer{font-weight:900;color:#fff4a8;margin:.2em 0}.cheer:empty{display:none}#start{margin-top:4px}.controls{display:flex;justify-content:center;gap:10px;margin:14px auto}.controls button{font-size:1.3rem;min-width:52px}.roster{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px}.frog-name{background:#eff9df;border-radius:999px;padding:5px 10px;font-weight:700}.frog-name.tagged{background:#d7c6ec;text-decoration:line-through}
+.overlay{position:absolute;inset:0;background:#17483ecc;display:flex;flex-direction:column;text-align:center;padding:16px;color:white;overflow-y:auto;overscroll-behavior:contain}.overlay[hidden]{display:none}.overlay>div{width:100%;max-width:520px;margin:auto}.overlay h1{font-size:clamp(2rem,7vw,3.2rem);margin:.2em 0}.overlay p{font-size:1.05rem;line-height:1.45;margin:.45em 0}.best-time{font-weight:800;color:var(--gold)}.cheer{font-weight:900;color:#fff4a8;margin:.2em 0}.cheer:empty{display:none}#start{margin-top:4px}.controls{display:flex;justify-content:center;gap:10px;margin:14px auto}.controls button{font-size:1.3rem;min-width:52px}.roster{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px}.frog-name{background:#eff9df;border-radius:999px;padding:5px 10px;font-weight:700}.frog-name.tagged{background:#c5ebf7;color:#1d4e63;text-decoration:line-through}
 @container (max-width: 440px){
   .overlay{padding:8px 10px}
   .overlay h1{font-size:1.35rem;margin:0}
@@ -33,7 +33,7 @@
 <canvas id="game" width="960" height="600" tabindex="0" aria-label="Hopping Frogs tag game"></canvas>
 <div class="overlay" id="overlay"><div>
   <h1 id="overlayTitle">Hopping Frogs</h1>
-  <p id="overlayText">Move with arrow keys or WASD. If a bot tags you, you become It. If you are It, tag every frog—including bots and the player!</p>
+  <p id="overlayText">Move with arrow keys or WASD. You are It for the whole round. Hop into each frog to freeze it and earn one coin!</p>
   <p id="bestTime" class="best-time">Best time: --:--</p>
   <p id="cheer" class="cheer"></p>
   <button id="start" type="button">Start Game</button>
@@ -52,6 +52,7 @@ const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const overlay=document.getElementById('overlay');
 const statusEl=document.getElementById('status');
 const taggedEl=document.getElementById('tagged');
+const coinsEl=document.getElementById('Coins');
 const timerEl=document.getElementById('timer');
 const bestTimeEl=document.getElementById('bestTime');
 const cheerEl=document.getElementById('cheer');
@@ -110,7 +111,8 @@ function resetGame(){
   tagLog=[];
   player=makeFrog(playerName,'player',420,280,-1,true);
   bots=NAMES.map((n,i)=>makeFrog(n,n,starts[i][0],starts[i][1],i));
-  itId=Math.random()<.5?'player':bots[Math.floor(Math.random()*bots.length)].id;
+  // The human is It for the whole round. Computer frogs never take the role.
+  itId='player';
   lastTag=0;
   lastBump=0;
   lastHop=0;
@@ -118,17 +120,24 @@ function resetGame(){
   renderRoster();
   draw();
 }
-function updateHud(){taggedEl.textContent=`Frogs tagged: ${tagged.size}/${NAMES.length}`}
+// One coin per frog frozen this round. Best time is the only score kept for a
+// username, so coins go back to zero when a new round starts.
+function coinsPhrase(n){return n+' '+(n===1?'coin':'coins')}
+function updateHud(){
+  taggedEl.textContent=`Frogs tagged: ${tagged.size}/${NAMES.length}`;
+  coinsEl.textContent=coinsPhrase(tagged.size)+'!';
+}
+function isFrozen(f){return tagged.has(f.id)}
 function renderRoster(){
   const roster=document.getElementById('roster');
   roster.replaceChildren();
-  for(const name of NAMES) addChip(roster,name,itId===name,tagged.has(name));
-  addChip(roster,shownName(player),itId==='player',false);
+  for(const name of NAMES) addChip(roster,name,false,tagged.has(name));
+  addChip(roster,shownName(player),true,false);
 }
 function addChip(roster,label,isIt,isTagged){
   const el=document.createElement('span');
   el.className='frog-name'+(isTagged?' tagged':'');
-  el.textContent=label+(isIt?' · IT':'');
+  el.textContent=label+(isIt?' · IT':'')+(isTagged?' ❄':'');
   roster.appendChild(el);
 }
 
@@ -157,22 +166,21 @@ function chooseTarget(f,now){
 function allFrogs(){return [player,...bots]}
 function touching(a,b){return Math.hypot(a.x-b.x,a.y-b.y)<a.r+b.r-2}
 
-// A point counts only when you are It and you were hopping just now.
-// Bots tagging each other, or walking into a player who is standing still, do not score.
+// The player is always It. A tag counts when they are hopping and touch a frog
+// that is not frozen yet. That frog stops for the rest of the round and is worth
+// one coin. Computer frogs never become It and never tag anyone.
 function tag(by,target,now){
+  if(by.id!=='player'||target.id==='player'||isFrozen(target))return;
   if(now-lastTag<700)return;
-  itId=target.id;
+  if(!(lastHop>0&&now-lastHop<600))return;
   lastTag=now;
-  const playerHopped=lastHop>0&&now-lastHop<600;
-  const playerTagged=by.id==='player'&&target.id!=='player'&&playerHopped;
-  let counted=false;
-  if(playerTagged&&!tagged.has(target.name)){tagged.add(target.name);counted=true;updateHud()}
-  tagLog.push({by:by.id,target:target.id,counted});
+  tagged.add(target.id);
+  tagLog.push({by:by.id,target:target.id,counted:true});
+  updateHud();
   renderRoster();
+  playRibbit();
   if(tagged.size===NAMES.length){win(now);return}
-  const who=target.id==='player'?'You are':target.name+' is';
-  statusEl.textContent=who+' It! Tag another frog!';
-  if(playerTagged)playRibbit();
+  statusEl.textContent=target.name+' is frozen! Tag another frog!';
 }
 function win(now){
   running=false;
@@ -181,11 +189,11 @@ function win(now){
   const bests=readBests();
   const prev=bestFor(playerName);
   const isNew=prev==null||elapsed<prev;
-  // Fastest win for this username stays on this computer.
+  // Fastest time to freeze every frog stays on this computer for this username.
   if(isNew){bests[playerName]=elapsed;writeBests(bests)}
   statusEl.textContent=isNew?'New best time!':'Pond Champion!';
   overlayTitle.textContent='Pond Champion!';
-  overlayText.textContent='Every bot frog has been tagged! Great hopping, '+playerName+'! Time: '+formatTime(elapsed)+'.';
+  overlayText.textContent='Every frog is frozen! Great hopping, '+playerName+'! You earned '+coinsPhrase(tagged.size)+' in '+formatTime(elapsed)+'.';
   cheerEl.textContent=isNew?'New best time!':'';
   showBestTime();
   startBtn.textContent='Play Again';
@@ -197,38 +205,39 @@ function update(now,dt){
   if(!running)return;
   // Arrow keys, WASD, and the touch buttons all set these flags.
   if(keys.up||keys.down||keys.left||keys.right)lastHop=now;
-  const frogs=allFrogs(),it=frogs.find(f=>f.id===itId);
   const playerDx=(keys.right?1:0)-(keys.left?1:0);
   const playerDy=(keys.down?1:0)-(keys.up?1:0);
   if(playerDx||playerDy)move(player,playerDx,playerDy,dt,now);
-  for(const f of frogs){
-    if(f.id==='player')continue;
-    if(f===it){
-      const targets=frogs.filter(other=>other!==f);
-      targets.sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y));
-      const target=targets[0];
-      if(target)move(f,target.x-f.x,target.y-f.y,dt,now);
-    }else{
-      chooseTarget(f,now);
-      move(f,f.targetX-f.x,f.targetY-f.y,dt,now);
-    }
+  for(const f of bots){
+    // Frozen frogs stay where they were tagged for the rest of the round.
+    if(isFrozen(f))continue;
+    chooseTarget(f,now);
+    move(f,f.targetX-f.x,f.targetY-f.y,dt,now);
   }
-  if(it){
-    for(const other of frogs){
-      if(other!==it&&touching(it,other)){tag(it,other,now);break}
-    }
+  for(const other of bots){
+    if(isFrozen(other))continue;
+    if(touching(player,other)){tag(player,other,now);break}
   }
 }
 
 function drawFrog(f,isIt){
+  const frozen=isFrozen(f);
   ctx.save();
   ctx.translate(f.x,f.y);
-  ctx.fillStyle=f.color;
-  ctx.strokeStyle='#315f52';
-  ctx.lineWidth=3;
+  ctx.fillStyle=frozen?'#b7e3f2':f.color;
+  ctx.strokeStyle=frozen?'#e9f8ff':'#315f52';
+  ctx.lineWidth=frozen?4:3;
   ctx.beginPath();
   ctx.ellipse(0,5,f.r*.95,f.r*.72,0,0,Math.PI*2);
   ctx.fill();ctx.stroke();
+  if(frozen){
+    ctx.fillStyle='rgba(255,255,255,.5)';
+    ctx.beginPath();
+    ctx.ellipse(-f.r*.15,-1,f.r*.42,f.r*.22,-.6,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.fillStyle=frozen?'#d7f3fb':f.color;
+  ctx.strokeStyle=frozen?'#e9f8ff':'#315f52';
   ctx.beginPath();
   ctx.arc(-f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);
   ctx.arc(f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);
@@ -238,15 +247,23 @@ function drawFrog(f,isIt){
   ctx.arc(-f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);
   ctx.arc(f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);
   ctx.fill();
-  ctx.fillStyle='#183d34';
+  ctx.fillStyle=frozen?'#5f8fa3':'#183d34';
   ctx.beginPath();
   ctx.arc(-f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
   ctx.arc(f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
   ctx.fill();
-  ctx.fillStyle='#173b31';
+  ctx.fillStyle=frozen?'#1d4e63':'#173b31';
   ctx.font='bold 13px system-ui';
   ctx.textAlign='center';
   ctx.fillText(shownName(f),0,f.r+21);
+  if(frozen){
+    ctx.font='bold '+Math.round(f.r*.9)+'px system-ui';
+    ctx.lineWidth=3;
+    ctx.strokeStyle='#17483e';
+    ctx.strokeText('❄',0,-f.r-8);
+    ctx.fillStyle='#f4fbff';
+    ctx.fillText('❄',0,-f.r-8);
+  }
   if(isIt){ctx.fillStyle='#fff4a8';ctx.font='bold 14px system-ui';ctx.fillText('IT!',0,-f.r-14)}
   ctx.restore();
 }
@@ -258,7 +275,7 @@ function draw(){
   ctx.lineWidth=2;
   for(let x=25;x<960;x+=50)for(let y=25;y<600;y+=50){ctx.beginPath();ctx.ellipse(x+(y%100?12:0),y,17,8,.3,0,Math.PI*2);ctx.stroke()}
   obstacles.forEach(o=>{ctx.fillStyle='#a6a443';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#85c869';ctx.fillRect(o.x-4,o.y-8,o.w+8,8)});
-  for(const f of allFrogs())drawFrog(f,f.id===itId);
+  for(const f of allFrogs())drawFrog(f,f.id==='player');
 }
 function frame(now){
   const dt=lastTime?Math.min((now-lastTime)/1000,.04):0;
@@ -286,7 +303,7 @@ function startGame(){
   timerEl.textContent='Time: 00:00';
   startBtn.textContent='Start Game';
   overlay.hidden=true;
-  statusEl.textContent=itId==='player'?'You are It! Tag any frog!':itId+' is It — run away!';
+  statusEl.textContent='You are It! Tag a frog to freeze it!';
   showBestTime();
   canvas.focus();
 }
