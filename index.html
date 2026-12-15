@@ -56,6 +56,7 @@ const MAX_LEVEL=5;
 // Player hops at 230. Level 1 flees slowly enough for a kid to catch. Each later level is faster.
 const FLEE_SPEED=[64,102,140,172,198];
 const HOP_LENGTH=68;
+const POND_W=960,POND_H=600;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const overlay=document.getElementById('overlay');
 const statusEl=document.getElementById('status');
@@ -191,18 +192,28 @@ function addChip(roster,label,isIt,isTagged){
 }
 
 function hitsObstacle(x,y,r){return obstacles.some(o=>x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h)}
-function blocked(x,y,r){return x-r<15||x+r>945||y-r<15||y+r>585||hitsObstacle(x,y,r)}
+function wrapCoord(v,size){return((v%size)+size)%size}
+// Shortest signed step from `from` to `to` on a wrapping pond.
+function wrapDelta(from,to,size){
+  let d=to-from;
+  d=((d%size)+size)%size;
+  if(d>size/2)d-=size;
+  return d;
+}
 function move(f,dx,dy,dt,now){
   const len=Math.hypot(dx,dy);
-  if(!len)return;
+  if(!len)return 0;
   const sx=dx/len*f.speed*dt,sy=dy/len*f.speed*dt;
-  let bumped=false;
-  if(!blocked(f.x+sx,f.y,f.r))f.x+=sx;
-  else if(f.id==='player'&&hitsObstacle(f.x+sx,f.y,f.r))bumped=true;
-  if(!blocked(f.x,f.y+sy,f.r))f.y+=sy;
-  else if(f.id==='player'&&hitsObstacle(f.x,f.y+sy,f.r))bumped=true;
-  // Soft thud when the player hops into a log. Don't repeat it every frame.
+  let bumped=false,moved=0;
+  const nx=wrapCoord(f.x+sx,POND_W);
+  if(!hitsObstacle(nx,f.y,f.r)){f.x=nx;moved+=sx*sx}
+  else if(f.id==='player')bumped=true;
+  const ny=wrapCoord(f.y+sy,POND_H);
+  if(!hitsObstacle(f.x,ny,f.r)){f.y=ny;moved+=sy*sy}
+  else if(f.id==='player')bumped=true;
+  // Soft thud when the player hops into a hedge. Don't repeat it every frame.
   if(bumped&&now-lastBump>280){lastBump=now;playBump()}
+  return Math.sqrt(moved);
 }
 function allFrogs(){return [player,...bots]}
 function fleeFromPlayer(f,now,dt){
@@ -210,7 +221,8 @@ function fleeFromPlayer(f,now,dt){
     f.fleeJitter=(Math.random()-.5)*.8;
     f.turnAt=now+450+Math.random()*700;
   }
-  let dx=f.x-player.x,dy=f.y-player.y;
+  // Away from the player along the shortest wrap, so an edge is not a trap or a shortcut into them.
+  let dx=-wrapDelta(f.x,player.x,POND_W),dy=-wrapDelta(f.y,player.y,POND_H);
   if(Math.hypot(dx,dy)<1){dx=1;dy=0}
   const len=Math.hypot(dx,dy)||1;
   dx/=len;dy/=len;
@@ -219,10 +231,13 @@ function fleeFromPlayer(f,now,dt){
   const ry=dx*Math.sin(j)+dy*Math.cos(j);
   const x0=f.x,y0=f.y;
   move(f,rx,ry,dt,now);
-  // A log or the bank can pin a frog. Slip sideways instead of sticking.
-  if(Math.hypot(f.x-x0,f.y-y0)<.35)move(f,-ry,rx,dt,now);
+  const slipped=Math.hypot(wrapDelta(x0,f.x,POND_W),wrapDelta(y0,f.y,POND_H));
+  // A hedge can pin a frog. Slip sideways instead of sticking.
+  if(slipped<.35)move(f,-ry,rx,dt,now);
 }
-function touching(a,b){return Math.hypot(a.x-b.x,a.y-b.y)<a.r+b.r-2}
+function touching(a,b){
+  return Math.hypot(wrapDelta(a.x,b.x,POND_W),wrapDelta(a.y,b.y,POND_H))<a.r+b.r-2;
+}
 
 // The player is always It. A tag counts when they are moving and touch a frog
 // that is not frozen yet. That frog stops for the rest of the level and is worth
@@ -286,9 +301,9 @@ function update(now,dt){
   if(keys.up||keys.down||keys.left||keys.right)lastHop=now;
   const playerDx=(keys.right?1:0)-(keys.left?1:0);
   const playerDy=(keys.down?1:0)-(keys.up?1:0);
-  const x0=player.x,y0=player.y;
-  if(playerDx||playerDy)move(player,playerDx,playerDy,dt,now);
-  updatePlayerHop(Math.hypot(player.x-x0,player.y-y0),dt);
+  let traveled=0;
+  if(playerDx||playerDy)traveled=move(player,playerDx,playerDy,dt,now);
+  updatePlayerHop(traveled,dt);
   for(const f of bots){
     // Frozen frogs stay where they were tagged for the rest of the level.
     if(isFrozen(f))continue;
@@ -300,66 +315,160 @@ function update(now,dt){
   }
 }
 
+function bendLeg(ax,ay,bx,by,cx,cy,width,color){
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#214233';
+  ctx.lineWidth=width+2.5;
+  ctx.beginPath();
+  ctx.moveTo(ax,ay);
+  ctx.lineTo(bx,by);
+  ctx.lineTo(cx,cy);
+  ctx.stroke();
+  ctx.strokeStyle=color;
+  ctx.lineWidth=width;
+  ctx.stroke();
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.arc(cx,cy,width*.45,0,Math.PI*2);
+  ctx.fill();
+}
 function drawFrog(f,isIt){
   const frozen=isFrozen(f);
   const air=f.id==='player'?(f.air||0):0;
   const squash=f.id==='player'&&f.hopping&&air<.35?(0.35-air)/.35:0;
   const scaleX=1+squash*.3-air*.18;
   const scaleY=1-squash*.24+air*.32;
+  const phaseX=f.drawX==null?f.x:f.drawX,phaseY=f.drawY==null?f.y:f.drawY;
+  const kick=f.id==='player'?air:(frozen?0.08:.28+.22*Math.sin((phaseX+phaseY)*.08));
+  const body=frozen?'#b7e3f2':f.color;
+  const limb=frozen?'#8ec5d8':f.color;
+  const r=f.r;
   ctx.save();
   ctx.translate(f.x,f.y);
   if(f.id==='player'){
     ctx.fillStyle='rgba(23,72,62,'+(0.2+(1-air)*.16)+')';
     ctx.beginPath();
-    ctx.ellipse(0,f.r*.62,f.r*(.42+(1-air)*.4),f.r*.2,0,0,Math.PI*2);
+    ctx.ellipse(0,r*.72,r*(.4+(1-air)*.38),r*.18,0,0,Math.PI*2);
     ctx.fill();
   }
   ctx.translate(0,-air*34);
   ctx.save();
   ctx.scale(scaleX,scaleY);
-  ctx.fillStyle=frozen?'#b7e3f2':f.color;
+  // Hind legs fold out to the sides and kick back in the air.
+  const kneeY=r*(.28-kick*.55),footY=r*(.62-kick*.7);
+  const kneeX=r*(.95+kick*.2),footX=r*(.42+kick*.35);
+  bendLeg(-r*.2,r*.05,-kneeX,kneeY,-footX,footY,r*.3,limb);
+  bendLeg(r*.2,r*.05,kneeX,kneeY,footX,footY,r*.3,limb);
+  ctx.fillStyle=body;
   ctx.strokeStyle=frozen?'#e9f8ff':'#315f52';
   ctx.lineWidth=frozen?4:3;
   ctx.beginPath();
-  ctx.ellipse(0,5,f.r*.95,f.r*.72,0,0,Math.PI*2);
+  ctx.ellipse(0,r*.08,r*.95,r*.62,0,0,Math.PI*2);
   ctx.fill();ctx.stroke();
+  ctx.fillStyle=frozen?'#e7f7ff':(f.id==='player'?'#f4e7a4':'#f7f3d8');
+  ctx.beginPath();
+  ctx.ellipse(0,r*.22,r*.46,r*.3,0,0,Math.PI*2);
+  ctx.fill();
+  // Front legs are smaller and reach forward as the frog leaves the ground.
+  const handY=r*(.58-kick*.38),handX=r*(.28+kick*.28);
+  bendLeg(-r*.16,r*.18,-r*(.4+kick*.08),r*(.4-kick*.22),-handX,handY,r*.16,limb);
+  bendLeg(r*.16,r*.18,r*(.4+kick*.08),r*(.4-kick*.22),handX,handY,r*.16,limb);
+  ctx.strokeStyle=frozen?'#5f8fa3':'#1d4a38';
+  ctx.fillStyle=frozen?'#6aa3b8':'#1d4a38';
+  ctx.lineWidth=Math.max(2,r*.12);
+  ctx.beginPath();
+  ctx.arc(0,r*.02,r*.4,.15*Math.PI,.85*Math.PI);
+  ctx.stroke();
   if(frozen){
-    ctx.fillStyle='rgba(255,255,255,.5)';
+    ctx.fillStyle='rgba(255,255,255,.45)';
     ctx.beginPath();
-    ctx.ellipse(-f.r*.15,-1,f.r*.42,f.r*.22,-.6,0,Math.PI*2);
+    ctx.ellipse(-r*.12,0,r*.4,r*.2,-.5,0,Math.PI*2);
     ctx.fill();
   }
-  ctx.fillStyle=frozen?'#d7f3fb':f.color;
   ctx.strokeStyle=frozen?'#e9f8ff':'#315f52';
+  ctx.lineWidth=3;
+  ctx.fillStyle=frozen?'#d7f3fb':body;
   ctx.beginPath();
-  ctx.arc(-f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);
-  ctx.arc(f.r*.38,-f.r*.48,f.r*.36,0,Math.PI*2);
+  ctx.arc(-r*.36,-r*.58,r*.34,0,Math.PI*2);
+  ctx.arc(r*.36,-r*.58,r*.34,0,Math.PI*2);
   ctx.fill();ctx.stroke();
   ctx.fillStyle='white';
   ctx.beginPath();
-  ctx.arc(-f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);
-  ctx.arc(f.r*.38,-f.r*.52,f.r*.16,0,Math.PI*2);
+  ctx.arc(-r*.36,-r*.6,r*.16,0,Math.PI*2);
+  ctx.arc(r*.36,-r*.6,r*.16,0,Math.PI*2);
   ctx.fill();
   ctx.fillStyle=frozen?'#5f8fa3':'#183d34';
   ctx.beginPath();
-  ctx.arc(-f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
-  ctx.arc(f.r*.38,-f.r*.52,f.r*.07,0,Math.PI*2);
+  ctx.arc(-r*.36,-r*.6,r*.07,0,Math.PI*2);
+  ctx.arc(r*.36,-r*.6,r*.07,0,Math.PI*2);
   ctx.fill();
   ctx.restore();
   ctx.fillStyle=frozen?'#1d4e63':'#173b31';
   ctx.font='bold 13px system-ui';
   ctx.textAlign='center';
-  ctx.fillText(shownName(f),0,f.r+21);
+  ctx.fillText(shownName(f),0,r+24);
   if(frozen){
-    ctx.font='bold '+Math.round(f.r*.9)+'px system-ui';
+    ctx.font='bold '+Math.round(r*.9)+'px system-ui';
     ctx.lineWidth=3;
     ctx.strokeStyle='#17483e';
-    ctx.strokeText('❄',0,-f.r-8);
+    ctx.strokeText('❄',0,-r-10);
     ctx.fillStyle='#f4fbff';
-    ctx.fillText('❄',0,-f.r-8);
+    ctx.fillText('❄',0,-r-10);
   }
-  if(isIt){ctx.fillStyle='#fff4a8';ctx.font='bold 14px system-ui';ctx.fillText('IT!',0,-f.r-14)}
+  if(isIt){ctx.fillStyle='#fff4a8';ctx.font='bold 14px system-ui';ctx.fillText('IT!',0,-r-16)}
   ctx.restore();
+}
+function drawFrogWrapped(f,isIt){
+  const pads=[[0,0]];
+  if(f.x<f.r+36)pads.push([POND_W,0]);
+  if(f.x>POND_W-f.r-36)pads.push([-POND_W,0]);
+  if(f.y<f.r+46)pads.push([0,POND_H]);
+  if(f.y>POND_H-f.r-46)pads.push([0,-POND_H]);
+  if(f.x<f.r+36&&f.y<f.r+46)pads.push([POND_W,POND_H]);
+  if(f.x<f.r+36&&f.y>POND_H-f.r-46)pads.push([POND_W,-POND_H]);
+  if(f.x>POND_W-f.r-36&&f.y<f.r+46)pads.push([-POND_W,POND_H]);
+  if(f.x>POND_W-f.r-36&&f.y>POND_H-f.r-46)pads.push([-POND_W,-POND_H]);
+  const x=f.x,y=f.y;
+  f.drawX=x;f.drawY=y;
+  for(const pad of pads){f.x=x+pad[0];f.y=y+pad[1];drawFrog(f,isIt)}
+  f.x=x;f.y=y;
+}
+function drawHedge(o){
+  ctx.fillStyle='#2d6a3e';
+  ctx.beginPath();
+  ctx.roundRect(o.x,o.y+8,o.w,Math.max(16,o.h-8),8);
+  ctx.fill();
+  ctx.fillStyle='#3f8f4e';
+  ctx.beginPath();
+  ctx.roundRect(o.x,o.y+4,o.w,Math.max(14,o.h-10),10);
+  ctx.fill();
+  ctx.fillStyle='#7dce72';
+  for(let x=o.x+12;x<o.x+o.w-4;x+=16){
+    ctx.beginPath();
+    ctx.arc(x,o.y+8,7,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+function drawBorderHedge(){
+  ctx.fillStyle='#2f7a46';
+  ctx.fillRect(0,0,POND_W,12);
+  ctx.fillRect(0,POND_H-12,POND_W,12);
+  ctx.fillRect(0,0,12,POND_H);
+  ctx.fillRect(POND_W-12,0,12,POND_H);
+  ctx.fillStyle='#6ec56a';
+  for(let x=10;x<POND_W;x+=18){
+    ctx.beginPath();
+    ctx.arc(x,6,6,0,Math.PI*2);
+    ctx.arc(x,POND_H-6,6,0,Math.PI*2);
+    ctx.fill();
+  }
+  for(let y=10;y<POND_H;y+=18){
+    ctx.beginPath();
+    ctx.arc(6,y,6,0,Math.PI*2);
+    ctx.arc(POND_W-6,y,6,0,Math.PI*2);
+    ctx.fill();
+  }
 }
 function draw(){
   ctx.clearRect(0,0,960,600);
@@ -368,9 +477,10 @@ function draw(){
   ctx.strokeStyle='#65b98e';
   ctx.lineWidth=2;
   for(let x=25;x<960;x+=50)for(let y=25;y<600;y+=50){ctx.beginPath();ctx.ellipse(x+(y%100?12:0),y,17,8,.3,0,Math.PI*2);ctx.stroke()}
-  obstacles.forEach(o=>{ctx.fillStyle='#a6a443';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#85c869';ctx.fillRect(o.x-4,o.y-8,o.w+8,8)});
-  for(const f of bots)drawFrog(f,false);
-  if(player)drawFrog(player,true);
+  drawBorderHedge();
+  obstacles.forEach(drawHedge);
+  for(const f of bots)drawFrogWrapped(f,false);
+  if(player)drawFrogWrapped(player,true);
 }
 function frame(now){
   const dt=lastTime?Math.min((now-lastTime)/1000,.04):0;
