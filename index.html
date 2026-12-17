@@ -28,6 +28,10 @@
 .save-status{grid-column:2/-1;font-size:.875rem;line-height:1.25;min-height:1.25em}
 button:focus-visible,input:focus-visible{outline:3px solid #226849;outline-offset:3px}
 @media(max-width:390px){.top-account{gap:5px;grid-template-columns:auto minmax(5rem,1fr) auto;width:100%}#saveName{padding:10px}}
+#pondEvent[data-kind="bird"]{background:#87313b;color:white;border-color:#ffab81}
+#pondEvent[data-kind="gift"]{background:#ffe191;border-color:#be6e30}
+#pondEvent[data-kind="boost"]{background:#d4ffbc;border-color:#478b57}
+#pondEvent[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -38,6 +42,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #226849;outline-offse
   <div class="pill" id="tagged">Frogs tagged: 0/9</div>
   <div class="pill" id="timer">Time: 00:00</div>
   <div class="pill" id="status">Choose Start!</div>
+  <div class="pill" id="pondEvent" role="status" hidden></div>
   <div class="pill" id="Coins">0 coins! Total: 0</div>
   <button id="mute" class="mute" type="button" aria-pressed="false">🔊 Sound on</button>
 </div>
@@ -45,7 +50,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #226849;outline-offse
 <canvas id="game" width="960" height="600" tabindex="0" aria-label="Hopping Frogs tag game"></canvas>
 <div class="overlay" id="overlay"><div>
   <h1 id="overlayTitle">Hopping Frogs</h1>
-  <p id="overlayText">Move with arrow keys or WASD. You are It on every level. Hop into each frog to freeze it and earn one coin! Frogs run away, and they get faster up to Level 5. Coins and best times are saved in this browser under your player name.</p>
+  <p id="overlayText">Move with arrow keys or WASD. You are It on every level. Hop into each frog to freeze it and earn one coin! Frogs run away, and they get faster up to Level 5. Grab mystery gifts before they vanish in 4 seconds. Dodge the bird by hopping out of its marked flight path. Coins and best times are saved in this browser.</p>
   <p id="bestTime" class="best-time">Level 1 best: --:--</p>
   <p id="highest" class="best-time">Highest level: —</p>
   <p id="cheer" class="cheer"></p>
@@ -73,6 +78,10 @@ const COMFORT=104;
 const SPREAD=250;
 const HOP_LENGTH=68;
 const POND_W=960,POND_H=600;
+const GIFT_LIFE=4000, BOOST_LIFE=6500, BIRD_WARNING=1250;
+const BIRD_SPEED=490, BIRD_PAD=48, BIRD_HIT_PAUSE=1100;
+const BASE_PLAYER_SPEED=230;
+let gift=null,boost=null,bird=null,puffs=[],nextGift=Infinity,nextBird=Infinity,stunnedUntil=0;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const overlay=document.getElementById('overlay');
 const statusEl=document.getElementById('status');
@@ -80,6 +89,7 @@ const taggedEl=document.getElementById('tagged');
 const coinsEl=document.getElementById('Coins');
 const levelEl=document.getElementById('level');
 const timerEl=document.getElementById('timer');
+const eventEl=document.getElementById('pondEvent');
 const bestTimeEl=document.getElementById('bestTime');
 const highestEl=document.getElementById('highest');
 const cheerEl=document.getElementById('cheer');
@@ -118,7 +128,7 @@ function updateNameControls(message){
 
 function botSpeed(index){return FLEE_SPEED[level-1]+(index%3)*5}
 function makeFrog(name,id,x,y,index,isPlayer=false){
-  return {x,y,r:isPlayer?22:20,speed:isPlayer?230:botSpeed(index),name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0,hopDist:0,air:0,hopping:false,fleeJitter:0,slot:(index+.5)/NAMES.length*Math.PI*2};
+  return {x,y,r:isPlayer?22:20,speed:isPlayer?BASE_PLAYER_SPEED:botSpeed(index),name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0,hopDist:0,air:0,hopping:false,fleeJitter:0,slot:(index+.5)/NAMES.length*Math.PI*2};
 }
 function currentName(){return username.value.trim()||'Player'}
 function nameClash(name){return NAMES.some(bot=>bot.toLowerCase()===String(name).trim().toLowerCase())}
@@ -296,7 +306,89 @@ function fleeVector(f,now){
   ry+=sep.y*2;
   return {x:rx,y:ry};
 }
-function touching(a,b){return wrapDist(a,b)<a.r+b.r-2}
+function tagRadius(f){return f.r*(f.id==='player'&&boost?.kind==='giant'?2:1)}
+function touching(a,b){return wrapDist(a,b)<tagRadius(a)+tagRadius(b)-2}
+
+function randomBetween(min,max){return min+(max-min)*Math.random()}
+function resetPondEvents(now=Infinity){
+  gift=null;boost=null;bird=null;puffs=[];stunnedUntil=0;
+  nextGift=now+randomBetween(2500,6500);
+  nextBird=now+randomBetween(6500,12500);
+  if(player)player.speed=BASE_PLAYER_SPEED;
+  updatePondEvent(now);
+}
+function updatePondEvent(now){
+  let text='',kind='';
+  if(stunnedUntil>now){text='Bird hit! Catch your breath';kind='bird'}
+  else if(bird&&!bird.hit){text=now<bird.launch?'Bird incoming! Dodge the marked lane':'Bird swooping!';kind='bird'}
+  else if(boost){text=boost.kind==='giant'?'🐸 Giant frog':'⚡ Speed boost';text+=' · '+Math.ceil((boost.until-now)/1000)+' s';kind='boost'}
+  else if(gift){text='🎁 Mystery gift · '+Math.ceil((gift.until-now)/1000)+' s';kind='gift'}
+  if(eventEl.textContent!==text)eventEl.textContent=text;
+  if(eventEl.dataset.kind!==kind)eventEl.dataset.kind=kind;
+  if(eventEl.hidden===!!text)eventEl.hidden=!text;
+}
+function placeGift(now){
+  for(let i=0;i<60;i++){
+    const spot={x:randomBetween(42,POND_W-42),y:randomBetween(42,POND_H-42)};
+    const distance=wrapDist(spot,player);
+    if(distance<90||distance>335||hitsObstacle(spot.x,spot.y,27))continue;
+    return {...spot,until:now+GIFT_LIFE};
+  }
+  return null;
+}
+function puffAt(x,y,now){
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6+randomBetween(-.12,.12);
+    puffs.push({x,y,vx:Math.cos(a)*randomBetween(50,95),vy:Math.sin(a)*randomBetween(38,80),r:randomBetween(5,13),born:now});
+  }
+}
+function takeGift(now){
+  const kind=Math.random()<.5?'giant':'speed';
+  boost={kind,until:now+BOOST_LIFE};
+  player.speed=kind==='speed'?BASE_PLAYER_SPEED*1.55:BASE_PLAYER_SPEED;
+  puffAt(player.x,player.y,now);
+  gift=null;
+  nextGift=boost.until+randomBetween(3400,8500);
+  if(audioCtx&&!muted){
+    tone(audioCtx.currentTime,440,.13,'sine',.10,680);
+    tone(audioCtx.currentTime+.12,830,.14,'triangle',.08);
+  }
+}
+function spawnBird(now){
+  const dir=Math.floor(Math.random()*4);
+  const y=Math.max(30,Math.min(POND_H-30,player.y));
+  const x=Math.max(30,Math.min(POND_W-30,player.x));
+  const paths=[[-BIRD_PAD,y,1,0],[POND_W+BIRD_PAD,y,-1,0],[x,-BIRD_PAD,0,1],[x,POND_H+BIRD_PAD,0,-1]];
+  const [x0,y0,dx,dy]=paths[dir];
+  const launch=now+BIRD_WARNING;
+  const distance=(dx?POND_W:POND_H)+2*BIRD_PAD;
+  return {x0,y0,dx,dy,launch,end:launch+1000*distance/BIRD_SPEED,hit:false,lastTravel:0};
+}
+function birdTravel(b,now){return Math.max(0,now-b.launch)*BIRD_SPEED/1000}
+function advancePondEvents(now){
+  puffs=puffs.filter(p=>now-p.born<640);
+  if(boost&&now>=boost.until){boost=null;player.speed=BASE_PLAYER_SPEED}
+  if(gift&&now>=gift.until){gift=null;nextGift=now+randomBetween(3600,8500)}
+  if(!gift&&now>=nextGift){
+    gift=placeGift(now);
+    nextGift=gift?Infinity:now+850;
+  }
+  if(gift&&wrapDist(gift,player)<player.r+18)takeGift(now);
+  if(!bird&&now>=nextBird)bird=spawnBird(now);
+  if(bird&&now>=bird.launch){
+    const b=bird,travel=birdTravel(b,Math.min(now,b.end));
+    const along=(player.x-b.x0)*b.dx+(player.y-b.y0)*b.dy;
+    const across=Math.abs((player.x-b.x0)*b.dy-(player.y-b.y0)*b.dx);
+    if(!b.hit&&across<32&&along>Math.min(travel,b.lastTravel)-34&&along<Math.max(travel,b.lastTravel)+34){
+      b.hit=true;stunnedUntil=now+BIRD_HIT_PAUSE;lastHop=0;
+      puffAt(player.x,player.y,now);
+      playBump();
+    }
+    b.lastTravel=travel;
+    if(now>=b.end){bird=null;nextBird=now+randomBetween(6500,12800)}
+  }
+  updatePondEvent(now);
+}
 
 // The player is always It. A tag counts when they are moving and touch a frog
 // that is not frozen yet. That frog stops for the rest of the level and is worth
@@ -317,6 +409,7 @@ function tag(by,target,now){
 }
 function finishLevel(now){
   running=false;
+  resetPondEvents();
   const elapsed=now-roundStart;
   timerEl.textContent='Time: '+formatTime(elapsed);
   const prev=bestForLevel(playerName,level);
@@ -357,12 +450,13 @@ function updatePlayerHop(moved,dt){
 function update(now,dt){
   if(!running)return;
   // Arrow keys, WASD, and the touch buttons all set these flags.
-  if(keys.up||keys.down||keys.left||keys.right)lastHop=now;
+  if(now>=stunnedUntil&&(keys.up||keys.down||keys.left||keys.right))lastHop=now;
   const playerDx=(keys.right?1:0)-(keys.left?1:0);
   const playerDy=(keys.down?1:0)-(keys.up?1:0);
   let traveled=0;
-  if(playerDx||playerDy)traveled=move(player,playerDx,playerDy,dt,now);
+  if(now>=stunnedUntil&&(playerDx||playerDy))traveled=move(player,playerDx,playerDy,dt,now);
   updatePlayerHop(traveled,dt);
+  advancePondEvents(now);
   // Steer from this frame's positions, then move, so one frog doesn't always shove the next.
   const movers=bots.filter(f=>!isFrozen(f));
   const plans=movers.map(f=>({f,dir:fleeVector(f,now)}));
@@ -377,7 +471,7 @@ function update(now,dt){
   }
   for(const other of bots){
     if(isFrozen(other))continue;
-    if(touching(player,other)){tag(player,other,now);break}
+    if(now>=stunnedUntil&&touching(player,other)){tag(player,other,now);break}
   }
 }
 
@@ -420,7 +514,7 @@ function frogVolume(x,y,r,color){
   return g;
 }
 function drawFrog(f,isIt){
-  const frozen=isFrozen(f),r=f.r;
+  const frozen=isFrozen(f),r=tagRadius(f);
   const air=f.id==='player'?(f.air||0):0;
   const squash=f.id==='player'&&f.hopping&&air<.35?(0.35-air)/.35:0;
   const phaseX=f.drawX??f.x,phaseY=f.drawY??f.y;
@@ -492,14 +586,15 @@ function drawFrog(f,isIt){
   ctx.restore();
 }
 function drawFrogWrapped(f,isIt){
+  const r=tagRadius(f);
   const pads=[[0,0]];
-  if(f.x<f.r+36)pads.push([POND_W,0]);
+  if(f.x<r+36)pads.push([POND_W,0]);
   if(f.x>POND_W-f.r-36)pads.push([-POND_W,0]);
-  if(f.y<f.r+46)pads.push([0,POND_H]);
+  if(f.y<r+46)pads.push([0,POND_H]);
   if(f.y>POND_H-f.r-46)pads.push([0,-POND_H]);
-  if(f.x<f.r+36&&f.y<f.r+46)pads.push([POND_W,POND_H]);
-  if(f.x<f.r+36&&f.y>POND_H-f.r-46)pads.push([POND_W,-POND_H]);
-  if(f.x>POND_W-f.r-36&&f.y<f.r+46)pads.push([-POND_W,POND_H]);
+  if(f.x<r+36&&f.y<r+46)pads.push([POND_W,POND_H]);
+  if(f.x<r+36&&f.y>POND_H-f.r-46)pads.push([POND_W,-POND_H]);
+  if(f.x>POND_W-f.r-36&&f.y<r+46)pads.push([-POND_W,POND_H]);
   if(f.x>POND_W-f.r-36&&f.y>POND_H-f.r-46)pads.push([-POND_W,-POND_H]);
   const x=f.x,y=f.y;
   f.drawX=x;f.drawY=y;
@@ -542,7 +637,79 @@ function drawBorderHedge(){
     ctx.fill();
   }
 }
-function draw(){
+function drawGift(now){
+  if(!gift)return;
+  const {x,y,until}=gift;
+  const bob=Math.sin(now/145)*3;
+  const left=Math.max(0,(until-now)/GIFT_LIFE);
+  frogOval(x,y+15,21,6,'#17483e50');
+  ctx.save();
+  ctx.translate(x,y+bob);
+  ctx.strokeStyle='#fff5a0';
+  ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(0,1,26,-Math.PI/2,-Math.PI/2+left*Math.PI*2);ctx.stroke();
+  ctx.fillStyle='#af4d2d';ctx.beginPath();ctx.roundRect(-16,-11,32,25,5);ctx.fill();
+  ctx.fillStyle='#f58046';ctx.beginPath();ctx.roundRect(-18,-14,36,10,4);ctx.fill();
+  ctx.fillStyle='#ffe68d';ctx.fillRect(-3,-14,6,28);
+  ctx.strokeStyle='#fff0a1';ctx.lineWidth=3;ctx.beginPath();
+  ctx.moveTo(0,-14);ctx.bezierCurveTo(-22,-17,-13,-32,0,-14);
+  ctx.bezierCurveTo(13,-32,22,-17,0,-14);ctx.stroke();
+  ctx.restore();
+}
+function drawBirdWarning(now){
+  if(!bird||now>=bird.launch)return;
+  const b=bird;
+  ctx.save();
+  const alpha=.22+.11*Math.sin(now/72);
+  ctx.fillStyle='rgba(174,36,57,'+alpha+')';
+  if(b.dx)ctx.fillRect(0,b.y0-32,POND_W,64);
+  else ctx.fillRect(b.x0-32,0,64,POND_H);
+  ctx.strokeStyle='#923147';ctx.lineWidth=3;ctx.setLineDash([12,9]);
+  for(const side of [-1,1]){
+    ctx.beginPath();
+    if(b.dx){ctx.moveTo(0,b.y0+side*32);ctx.lineTo(POND_W,b.y0+side*32)}
+    else{ctx.moveTo(b.x0+side*32,0);ctx.lineTo(b.x0+side*32,POND_H)}
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.fillStyle='#8d2d40';
+  ctx.textAlign='center';ctx.font='bold 26px system-ui';
+  const arrow=b.dx?(b.dx>0?'▶':'◀'):(b.dy>0?'▼':'▲');
+  for(let i=65;i<(b.dx?POND_W:POND_H);i+=130)
+    ctx.fillText(arrow,b.dx?i:b.x0,b.dx?b.y0+9:i);
+  ctx.restore();
+}
+function drawBird(now){
+  if(!bird||now<bird.launch)return;
+  const b=bird,t=birdTravel(b,now);
+  const x=b.x0+b.dx*t,y=b.y0+b.dy*t;
+  frogOval(x,y+13,31,14,'#142c3650');
+  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(b.dy,b.dx));
+  const flap=Math.sin(now/44)*8;
+  for(const side of [-1,1]){
+    ctx.fillStyle='#4b3a51';ctx.beginPath();ctx.moveTo(9,0);
+    ctx.quadraticCurveTo(6,side*(39+flap),-28,side*(42+flap));
+    ctx.quadraticCurveTo(-10,side*20,-17,side*5);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#a58283';ctx.lineWidth=2.4;ctx.beginPath();
+    ctx.moveTo(-23,side*(38+flap));ctx.quadraticCurveTo(-6,side*25,1,side*6);ctx.stroke();
+  }
+  frogOval(-5,0,23,12,frogVolume(-4,0,24,'#645263'));
+  frogOval(14,0,13,10,'#efe3d1');
+  ctx.fillStyle='#ec9d44';ctx.beginPath();ctx.moveTo(22,-5);ctx.lineTo(36,0);ctx.lineTo(22,5);ctx.closePath();ctx.fill();
+  frogOval(17,-4,2.5,2.5,'#241921');
+  frogOval(17,4,2.5,2.5,'#241921');
+  ctx.restore();
+}
+function drawPuffs(now){
+  ctx.save();
+  for(const p of puffs){
+    const age=(now-p.born)/640;
+    ctx.globalAlpha=(1-age)*.68;
+    frogOval(p.x+p.vx*age*.8,p.y+p.vy*age*.8-age*19,p.r*(.8+age),p.r*(.65+age),'#fff9e8');
+  }
+  ctx.restore();
+}
+function draw(now=performance.now()){
   ctx.clearRect(0,0,960,600);
   ctx.fillStyle='#83d0ae';
   ctx.fillRect(0,0,960,600);
@@ -551,8 +718,12 @@ function draw(){
   for(let x=25;x<960;x+=50)for(let y=25;y<600;y+=50){ctx.beginPath();ctx.ellipse(x+(y%100?12:0),y,17,8,.3,0,Math.PI*2);ctx.stroke()}
   drawBorderHedge();
   obstacles.forEach(drawHedge);
+  drawBirdWarning(now);
+  drawGift(now);
   for(const f of bots)drawFrogWrapped(f,false);
   if(player)drawFrogWrapped(player,true);
+  drawBird(now);
+  drawPuffs(now);
 }
 function frame(now){
   const dt=lastTime?Math.min((now-lastTime)/1000,.04):0;
@@ -560,7 +731,7 @@ function frame(now){
   update(now,dt);
   if(running)updateTimer(now);
   if(username.disabled!==running)updateNameControls();
-  draw();
+  draw(now);
   requestAnimationFrame(frame);
 }
 
@@ -587,6 +758,7 @@ function beginLevel(n){
   placeFrogs();
   running=true;
   roundStart=performance.now();
+  resetPondEvents(roundStart);
   lastTime=0;
   cheerEl.textContent='';
   timerEl.textContent='Time: 00:00';
