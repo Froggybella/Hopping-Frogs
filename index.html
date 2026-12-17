@@ -992,16 +992,60 @@ function drawPuffs(now){
   }
   ctx.restore();
 }
-function drawPools(){
+const calmWater=window.matchMedia('(prefers-reduced-motion: reduce)');
+function drawPools(now){
+  const seconds=calmWater.matches?0:now/1000;
+  const tau=Math.PI*2;
   for(const p of pools){
-    frogOval(p.x,p.y+3,p.rx+8,p.ry+8,'#60ac97');
-    const water=ctx.createLinearGradient(p.x,p.y-p.ry,p.x,p.y+p.ry);
-    water.addColorStop(0,'#65d1d6');water.addColorStop(1,'#2c889b');
+    if(p.x+p.rx+10<camX||p.x-p.rx-10>camX+viewW||p.y+p.ry+10<camY||p.y-p.ry-10>camY+viewH)continue;
+    const seed=p.x*.019+p.y*.007;
+    const sway=Math.sin(seconds*.64+seed);
+    frogOval(p.x,p.y+4,p.rx+8,p.ry+8,'#60ac97');
+    frogOval(p.x,p.y+2,p.rx+3,p.ry+3,'#408f93');
+    const water=ctx.createLinearGradient(p.x-p.rx*.43,p.y-p.ry,p.x+p.rx*(.34+.12*sway),p.y+p.ry);
+    water.addColorStop(0,'#85ded7');
+    water.addColorStop(.55,'#4cb6c1');
+    water.addColorStop(1,'#278193');
     frogOval(p.x,p.y,p.rx,p.ry,water);
-    for(let i=-2;i<=2;i++){
-      ctx.beginPath();ctx.ellipse(p.x+i*p.rx*.32,p.y+p.ry*.47,16,3,-.1,0,Math.PI*2);
-      ctx.strokeStyle='#bcf8e87d';ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();ctx.ellipse(p.x,p.y,p.rx-1,p.ry-1,0,0,tau);ctx.clip();
+
+    // A broad shimmer drifts over thinner ripples. Both are clipped to the shoreline.
+    const sheenX=p.x+p.rx*.53*Math.sin(seconds*.48+seed);
+    const sheen=ctx.createRadialGradient(sheenX,p.y-p.ry*.4,0,sheenX,p.y-p.ry*.4,p.rx*.72);
+    sheen.addColorStop(0,'rgba(229,255,237,.30)');
+    sheen.addColorStop(1,'rgba(229,255,237,0)');
+    ctx.fillStyle=sheen;
+    ctx.fillRect(p.x-p.rx,p.y-p.ry,p.rx*2,p.ry*2);
+    ctx.lineCap='round';
+    for(let row=0;row<5;row++){
+      const phase=seconds*(1.02+row*.10)+seed+row*1.52;
+      const baseY=p.y+p.ry*((row-2)*.35)+Math.sin(phase*.56)*4.5;
+      const segment=p.rx*.23;
+      for(let j=0;j<6;j++){
+        const drift=((j*.173+row*.113+seconds*(.037+row*.002))%1+1)%1;
+        const x=p.x-p.rx+drift*p.rx*2;
+        const arch=Math.sin(phase+j*.71)*3.4;
+        const opacity=(.10+.21*(.5+.5*Math.sin(phase+j*1.3)))*Math.sin(drift*Math.PI);
+        ctx.strokeStyle='rgba(216,252,246,'+opacity+')';
+        ctx.lineWidth=1.25+(row%2)*.35;
+        ctx.beginPath();
+        ctx.moveTo(x-segment*.5,baseY+arch*.65);
+        ctx.quadraticCurveTo(x,baseY-arch-2,x+segment*.5,baseY+arch);
+        ctx.stroke();
+      }
     }
+    for(let ring=0;ring<2;ring++){
+      const travel=((seconds*.22+ring*.5+seed)%1+1)%1;
+      const cx=p.x+(ring===0?-.52:.46)*p.rx,cy=p.y+(ring===0?-.25:.32)*p.ry;
+      ctx.strokeStyle='rgba(210,255,242,'+Math.sin(travel*Math.PI)*.32+')';
+      ctx.lineWidth=1.35;
+      ctx.beginPath();ctx.ellipse(cx,cy,4+32*travel,1.5+8*travel,0,0,tau);ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle='rgba(213,255,236,.45)';ctx.lineWidth=1.25;
+    ctx.beginPath();ctx.ellipse(p.x,p.y,p.rx-3,p.ry-3,0,Math.PI*1.08,Math.PI*1.94);ctx.stroke();
   }
 }
 function drawStones(){
@@ -1041,7 +1085,7 @@ function draw(now=performance.now()){
   for(let x=x0-50;x<camX+viewW+20;x+=50)for(let y=y0-50;y<camY+viewH+20;y+=50){
     ctx.beginPath();ctx.ellipse(x+(y%100?12:0),y,17,8,.3,0,Math.PI*2);ctx.stroke();
   }
-  drawPools();
+  drawPools(now);
   drawBorderHedge();
   obstacles.forEach(drawHedge);
   birds.forEach(b=>drawBirdWarning(b,now));
