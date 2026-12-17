@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS daily_visits (
+  day TEXT PRIMARY KEY,
+  count INTEGER NOT NULL CHECK(count >= 0)
+);
+CREATE TABLE IF NOT EXISTS scores (
+  profile TEXT PRIMARY KEY,
+  name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 30),
+  cleared INTEGER NOT NULL CHECK(cleared BETWEEN 1 AND 5),
+  ms INTEGER NOT NULL CHECK(ms >= 5000),
+  coins INTEGER NOT NULL CHECK(coins >= 9)
+);
+CREATE INDEX IF NOT EXISTS score_order ON scores(cleared DESC, ms ASC, coins DESC, name COLLATE NOCASE ASC);

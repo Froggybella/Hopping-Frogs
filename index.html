@@ -41,6 +41,25 @@ header{padding:3px 10px}nav{gap:4px}main{display:grid;grid-template-columns:minm
 .game-wrap{width:min(100%,max(235px,calc((100dvh - 145px)*2.05)));margin:auto;border-width:3px}
 .controls{display:grid;grid-template-columns:repeat(2, minmax(48px,1fr));position:static;gap:5px;margin:0;padding:4px}.controls button{min-width:48px;padding:5px}
 }
+
+main{max-width:1280px}
+.rankings{min-width:0;background:#eff9df;border:2px solid #81b782;border-radius:18px;padding:14px;color:#17483e;margin:10px 0}
+.rankings h2{margin:0 0 5px;font-size:1.12rem}
+.rankings p{font-size:.875rem;margin:4px 0 10px}
+.rankings label{display:flex;align-items:center;gap:8px;font-size:.875rem;margin-top:10px}
+.rankings label[hidden]{display:none}
+.rank-scroll{max-height:340px;overflow:auto}
+.rankings table{width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
+.rankings th,.rankings td{padding:8px 4px;border-bottom:1px solid #b9dbac;text-align:right}
+.rankings th:nth-child(2),.rankings td:nth-child(2){text-align:left;overflow-wrap:anywhere}
+.rankings tr.current{background:#d2efc0}
+.rankings td.rank-empty{text-align:left;color:#496b56}
+@media(min-width:900px) and (min-height:521px){
+  main{display:grid;grid-template-columns:minmax(0,1fr) 252px;column-gap:14px;align-items:start}
+  .hud,.game-wrap,.controls,.roster{grid-column:1}
+  .rankings{grid-column:2;grid-row:1/span 4;margin:0}
+}
+@media(max-width:899px), (max-height:520px){.rankings{grid-column:1/-1}.rank-scroll{max-height:220px}}
 </style>
 </head>
 <body>
@@ -48,7 +67,7 @@ header{padding:3px 10px}nav{gap:4px}main{display:grid;grid-template-columns:minm
 <main>
 <div class="hud">
   <div class="pill" id="level">Level 1/5</div>
-  <div class="pill" id="tagged">Frogs tagged: 0/9</div>
+  <div class="pill" id="tagged">Frogs frozen: 0/9</div>
   <div class="pill" id="timer">Time: 00:00</div>
   <div class="pill" id="status">Choose Start!</div>
   <div class="pill" id="pondEvent" role="status" hidden></div>
@@ -59,7 +78,7 @@ header{padding:3px 10px}nav{gap:4px}main{display:grid;grid-template-columns:minm
 <canvas id="game" width="960" height="600" tabindex="0" aria-label="Hopping Frogs tag game"></canvas>
 <div class="overlay" id="overlay"><div>
   <h1 id="overlayTitle">Hopping Frogs</h1>
-  <p id="overlayText">Use arrows, WASD or the touch buttons to tag the frogs. Grab 4-second gifts for giant size, speed or a high hop over hedges. Blue stones are safe from birds. Later levels bring more swoops, sometimes from both ends!</p>
+  <p id="overlayText">Use arrows, WASD or the touch buttons to tag the frogs. Grab 4-second gifts for giant size, speed or a high hop over hedges. Free frogs can thaw teammates by touching them. Freeze all nine at once to win. Blue stones are safe from birds.</p>
   <p id="bestTime" class="best-time">Level 1 best: --:--</p>
   <p id="highest" class="best-time">Highest level: —</p>
   <p id="cheer" class="cheer"></p>
@@ -68,6 +87,16 @@ header{padding:3px 10px}nav{gap:4px}main{display:grid;grid-template-columns:minm
 </div>
 <div class="controls" aria-label="Touch controls"><button data-dir="up" aria-label="Up">⬆️</button><button data-dir="left" aria-label="Left">⬅️</button><button data-dir="down" aria-label="Down">⬇️</button><button data-dir="right" aria-label="Right">➡️</button></div>
 <div id="roster" class="roster" aria-label="Frogs"></div>
+<aside class="rankings" aria-labelledby="rankTitle" data-score-api="">
+  <h2 id="rankTitle">Pond rankings</h2>
+  <p id="rankScope">Scores on this browser. Highest level first, then the fastest time on that level.</p>
+  <div class="rank-scroll" tabindex="0" aria-label="Pond rankings table">
+  <table aria-describedby="rankScope"><thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" title="Highest level cleared">Level</th><th scope="col">Best</th><th scope="col">Coins</th></tr></thead>
+    <tbody id="rankRows"><tr><td colspan="5" class="rank-empty">No records yet.</td></tr></tbody></table>
+  </div>
+  <label id="shareRankLabel" hidden><input id="shareRank" type="checkbox"> Share this nickname and score across devices</label>
+  <p id="rankVisits" hidden></p>
+</aside>
 </main>
 <script>
 'use strict';
@@ -77,6 +106,9 @@ const BEST_KEY='hopping-frogs-best';
 const COIN_KEY='hopping-frogs-coins';
 const LEVEL_KEY='hopping-frogs-level';
 const MUTE_KEY='hopping-frogs-muted';
+const PLAYERS_KEY='hopping-frogs-played';
+const SHARING_KEY='hopping-frogs-share-scores';
+const PROFILE_IDS_KEY='hopping-frogs-score-ids';
 const NAME_KEY='hopping-frogs-player-name';
 const MAX_LEVEL=5;
 // Player hops at 230. Level 1 flees slowly enough for a kid to catch. Each later level is faster.
@@ -103,6 +135,15 @@ const coinsEl=document.getElementById('Coins');
 const levelEl=document.getElementById('level');
 const timerEl=document.getElementById('timer');
 const eventEl=document.getElementById('pondEvent');
+const rankRows=document.getElementById('rankRows');
+const rankScope=document.getElementById('rankScope');
+const rankVisits=document.getElementById('rankVisits');
+const shareRank=document.getElementById('shareRank');
+const shareRankLabel=document.getElementById('shareRankLabel');
+const scoreApi=document.querySelector('[data-score-api]')?.dataset.scoreApi?.replace(/\/$/,'')||'';
+let sharedRows=null;
+const thawed=new Set(), rewarded=new Set();
+let rescueReadyAt=0;
 const bestTimeEl=document.getElementById('bestTime');
 const highestEl=document.getElementById('highest');
 const cheerEl=document.getElementById('cheer');
@@ -174,8 +215,8 @@ function shownName(f){return f.id==='player'&&nameClash(playerName)?'You':f.name
 function readMap(key){
   try{
     const data=JSON.parse(localStorage.getItem(key)||'{}');
-    return data&&typeof data==='object'?data:{};
-  }catch(err){return {}}
+    return data&&typeof data==='object'&&!Array.isArray(data)?Object.assign(Object.create(null),data):Object.create(null);
+  }catch(err){return Object.create(null)}
 }
 function writeMap(key,data){
   try{localStorage.setItem(key,JSON.stringify(data))}catch(err){}
@@ -230,7 +271,85 @@ function showHighest(){
   const n=highestFor(currentName());
   highestEl.textContent=n?'Highest level: '+n:'Highest level: —';
 }
-function showProfile(){showBestTime();showHighest();updateHud();updateNameControls()}
+function showProfile(){showBestTime();showHighest();updateHud();updateNameControls();renderRankings()}
+function markPlayed(name){
+  const played=readMap(PLAYERS_KEY);
+  if(!played[name]){played[name]=true;writeMap(PLAYERS_KEY,played)}
+}
+function rankRecord(name,levels,coins,highest){
+  const saved=levels[name];
+  const times=typeof saved==='number'?{1:saved}:saved||{};
+  const bestLevel=[1,2,3,4,5].filter(n=>Number.isFinite(times[n])&&times[n]>=0).pop()||0;
+  const cleared=Math.max(bestLevel,clamp(Math.floor(Number(highest[name])||0),0,MAX_LEVEL));
+  return {name,cleared,ms:cleared&&Number.isFinite(times[cleared])&&times[cleared]>=0?times[cleared]:null,
+    coins:Number.isSafeInteger(coins[name])&&coins[name]>0?coins[name]:0};
+}
+function localRankings(){
+  const levels=readMap(BEST_KEY),coins=readMap(COIN_KEY),highest=readMap(LEVEL_KEY);
+  const names=new Set([...Object.keys(readMap(PLAYERS_KEY)),...Object.keys(levels),...Object.keys(coins),...Object.keys(highest)]);
+  return [...names].filter(name=>name.trim()&&name.length<=30).map(name=>rankRecord(name,levels,coins,highest))
+    .sort((a,b)=>b.cleared-a.cleared||(a.ms??Infinity)-(b.ms??Infinity)||b.coins-a.coins||a.name.localeCompare(b.name));
+}
+function renderRankings(){
+  const records=sharedRows??localRankings();
+  const selected=running?playerName:currentName();
+  rankScope.textContent=sharedRows?'Shared scores. Highest level first, then fastest time.':'Scores on this browser. Highest level first, then the fastest time on that level.';
+  shareRankLabel.hidden=!scoreApi;
+  shareRank.checked=readMap(SHARING_KEY)[selected]===true;
+  rankRows.replaceChildren();
+  if(!records.length){
+    const row=document.createElement('tr'), cell=document.createElement('td');
+    cell.colSpan=5;cell.className='rank-empty';cell.textContent=sharedRows?'No shared scores yet.':'No records yet. Start a game to appear here.';
+    row.appendChild(cell);rankRows.appendChild(row);return;
+  }
+  records.forEach(({name,cleared,ms,coins},i)=>{
+    const row=document.createElement('tr');
+    if(!sharedRows&&name===selected)row.className='current';
+    for(const value of [i+1,name,cleared||'—',ms==null?'—':formatTime(ms),coins]){
+      const cell=document.createElement('td');cell.textContent=String(value);row.appendChild(cell);
+    }
+    rankRows.appendChild(row);
+  });
+}
+async function scoreRequest(path,body){
+  const init={credentials:'omit',signal:AbortSignal.timeout(6500)};
+  if(body!==undefined){init.method='POST';init.headers={'Content-Type':'application/json'};init.body=JSON.stringify(body)}
+  const res=await fetch(scoreApi+path,init);
+  if(!res.ok)throw Error('Shared records unavailable');
+  return res.json();
+}
+async function refreshShared(){
+  if(!scoreApi)return;
+  try{
+    const {scores,visits}=await scoreRequest('/stats');
+    if(!Array.isArray(scores))return;
+    sharedRows=scores;rankVisits.textContent='Visits across devices: '+Number(visits).toLocaleString();
+    rankVisits.hidden=false;renderRankings();
+  }catch{}
+}
+function recordSharedVisit(){
+  if(!scoreApi)return;
+  refreshShared();
+  let seen=false;
+  try{seen=sessionStorage.getItem('pond-shared-visit')==='1'; if(!seen)sessionStorage.setItem('pond-shared-visit','1')}catch{}
+  if(!seen)scoreRequest('/visit',{}).then(refreshShared).catch(()=>{try{sessionStorage.removeItem('pond-shared-visit')}catch{}});
+}
+async function shareCurrentRecord(name){
+  if(!scoreApi||readMap(SHARING_KEY)[name]!==true)return;
+  const record=rankRecord(name,readMap(BEST_KEY),readMap(COIN_KEY),readMap(LEVEL_KEY));
+  if(!record.cleared||record.ms===null)return;
+  try{
+    const ids=readMap(PROFILE_IDS_KEY);
+    if(!ids[name]){ids[name]=crypto.randomUUID();writeMap(PROFILE_IDS_KEY,ids)}
+    await scoreRequest('/score',{id:ids[name],...record});
+    await refreshShared();
+  }catch{}
+}
+shareRank.addEventListener('change',()=>{
+  const name=running?playerName:currentName(), prefs=readMap(SHARING_KEY);
+  prefs[name]=shareRank.checked;writeMap(SHARING_KEY,prefs);
+  if(shareRank.checked)shareCurrentRecord(name);
+});
 function updateTimer(now){
   const text='Time: '+formatTime(now-roundStart);
   if(timerEl.textContent!==text)timerEl.textContent=text;
@@ -238,6 +357,7 @@ function updateTimer(now){
 
 function placeFrogs(){
   tagged=new Set();
+  thawed.clear();rewarded.clear();rescueReadyAt=0;
   tagLog=[];
   player=makeFrog(playerName,'player',550,420,-1,true);
   bots=NAMES.map((n,i)=>makeFrog(n,n,starts[i][0],starts[i][1],i));
@@ -253,8 +373,8 @@ function placeFrogs(){
 // This level's count resets when the level starts. The Total is the username's saved coins.
 function coinsPhrase(n){return n+' '+(n===1?'coin':'coins')}
 function updateHud(){
-  taggedEl.textContent=`Frogs tagged: ${tagged.size}/${NAMES.length}`;
-  coinsEl.textContent=coinsPhrase(tagged.size)+'! Total: '+coinTotalFor(currentName());
+  taggedEl.textContent=`Frogs frozen: ${tagged.size}/${NAMES.length}`;
+  coinsEl.textContent=coinsPhrase(rewarded.size)+'! Total: '+coinTotalFor(currentName());
   levelEl.textContent='Level '+level+'/'+MAX_LEVEL;
 }
 function isFrozen(f){return tagged.has(f.id)}
@@ -467,22 +587,51 @@ function advancePondEvents(now){
   updatePondEvent(now);
 }
 
-// The player is always It. A tag counts when they are moving and touch a frog
-// that is not frozen yet. That frog stops for the rest of the level and is worth
-// one saved coin. Computer frogs never become It and never tag anyone.
+// Live frogs can thaw a teammate once per level; a second freeze sticks.
+function rescueTarget(f,now){
+  return isFrozen(f)&&!thawed.has(f.id)&&now-(f.frozenAt??now)>=900;
+}
+function rescuePlan(movers,now){
+  if(now<rescueReadyAt)return null;
+  let plan=null,best=400+level*45;
+  for(const mate of bots){
+    if(!rescueTarget(mate,now))continue;
+    for(const helper of movers){
+      if(wrapDist(helper,player)<95)continue;
+      const distance=wrapDist(helper,mate);
+      if(distance<best){best=distance;plan={helper,mate}}
+    }
+  }
+  return plan;
+}
+function thawTouching(now){
+  if(now<rescueReadyAt)return;
+  for(const mate of bots){
+    if(!rescueTarget(mate,now))continue;
+    const helper=bots.find(f=>!isFrozen(f)&&f!==mate&&touching(f,mate));
+    if(!helper)continue;
+    tagged.delete(mate.id);thawed.add(mate.id);
+    mate.thawUntil=now+1100;
+    rescueReadyAt=now+Math.max(1700,3800-level*380);
+    tagLog.push({by:helper.id,target:mate.id,rescue:true});
+    puffAt(mate.x,mate.y,now);
+    statusEl.textContent=helper.name+' rescued '+mate.name+'!';
+    updateHud();renderRoster();return;
+  }
+}
 function tag(by,target,now){
-  if(by.id!=='player'||target.id==='player'||isFrozen(target))return;
-  if(now-lastTag<700)return;
-  if(!(lastHop>0&&now-lastHop<600))return;
+  if(by.id!=='player'||target.id==='player'||isFrozen(target)||now<(target.thawUntil??0))return false;
+  if(now-lastTag<700||!(lastHop>0&&now-lastHop<600))return false;
   lastTag=now;
-  tagged.add(target.id);
-  awardCoin(playerName);
-  tagLog.push({by:by.id,target:target.id,counted:true});
-  updateHud();
-  renderRoster();
+  tagged.add(target.id);target.frozenAt=now;
+  const coin=!rewarded.has(target.id);
+  if(coin){rewarded.add(target.id);awardCoin(playerName);renderRankings()}
+  tagLog.push({by:by.id,target:target.id,counted:true,coin});
+  updateHud();renderRoster();
   playRibbit();
-  if(tagged.size===NAMES.length){finishLevel(now);return}
+  if(tagged.size===NAMES.length){finishLevel(now);return true}
   statusEl.textContent=target.name+' is frozen! Tag another frog!';
+  return true;
 }
 function finishLevel(now){
   running=false;
@@ -494,6 +643,7 @@ function finishLevel(now){
   // Fastest clear of this level stays on this computer for this username.
   if(isNew)saveBest(playerName,level,elapsed);
   noteCleared(playerName,level);
+  shareCurrentRecord(playerName);
   cheerEl.textContent=isNew?'New best time!':'';
   showProfile();
   if(level>=MAX_LEVEL){
@@ -541,7 +691,9 @@ function update(now,dt){
   advancePondEvents(now);
   // Steer from this frame's positions, then move, so one frog doesn't always shove the next.
   const movers=bots.filter(f=>!isFrozen(f));
-  const plans=movers.map(f=>({f,dir:fleeVector(f,now)}));
+  const rescue=rescuePlan(movers,now);
+  const plans=movers.map(f=>({f,dir:f===rescue?.helper?
+    {x:wrapDelta(f.x,rescue.mate.x,POND_W),y:wrapDelta(f.y,rescue.mate.y,POND_H)}:fleeVector(f,now)}));
   for(const plan of plans){
     const x0=plan.f.x,y0=plan.f.y;
     move(plan.f,plan.dir.x,plan.dir.y,dt,now);
@@ -553,8 +705,9 @@ function update(now,dt){
   }
   for(const other of bots){
     if(isFrozen(other))continue;
-    if(!vault&&now>=stunnedUntil&&touching(player,other)){tag(player,other,now);break}
+    if(!vault&&now>=stunnedUntil&&touching(player,other)&&tag(player,other,now))break;
   }
+  if(running)thawTouching(now);
 }
 
 function bendLeg(ax,ay,bx,by,cx,cy,width,color){
@@ -890,6 +1043,8 @@ function beginLevel(n){
   running=true;
   roundStart=performance.now();
   resetPondEvents(roundStart);
+  markPlayed(playerName);
+  if(scoreApi)refreshShared();
   lastTime=0;
   cheerEl.textContent='';
   timerEl.textContent='Time: 00:00';
@@ -1016,6 +1171,7 @@ if(username.value){
 }
 placeFrogs();
 requestAnimationFrame(frame);
+recordSharedVisit();
 </script>
 </body>
 </html>
