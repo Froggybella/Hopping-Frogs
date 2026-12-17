@@ -1,0 +1,17 @@
+{
+  "name": "hopping-frogs-records",
+  "main": "score-worker.mjs",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hopping-frogs-records",
+      "database_id": "480e5b4d-c48f-49aa-a3e1-51461947b5d3"
+    }
+  ]
+}
