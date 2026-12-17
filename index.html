@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hopping Frogs</title>
+<title>Hopping Frogs | Preview</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%233c9b68'/%3E%3C/svg%3E">
 <style>
 :root{--ink:#17483e;--cream:#fff8d8;--gold:#ffdb70}*{box-sizing:border-box}body{margin:0;color:var(--ink);font-family:system-ui,sans-serif;background:linear-gradient(#98d5a7,#2f8177);min-height:100vh}header{background:#eff9df;border-bottom:4px solid #79bb7a;padding:12px 18px}nav{max-width:1100px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-size:1.35rem;font-weight:900}.top-account{max-width:1100px;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}#username{width:9rem;max-width:42vw}input,button{font:inherit;border:0;border-radius:999px;padding:10px 15px}button{background:var(--gold);color:var(--ink);font-weight:800;cursor:pointer}main{max-width:1000px;margin:18px auto;padding:0 12px}.hud{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.pill{background:var(--cream);border:2px solid #79bb7a;border-radius:999px;padding:8px 15px;font-weight:800}.mute{min-width:8.2rem}.game-wrap{position:relative;background:#83d0ae;border:5px solid #eff9df;border-radius:20px;overflow:hidden;box-shadow:0 8px 24px #17483e55;container-type:inline-size}canvas{display:block;width:100%;height:auto;touch-action:none}
@@ -17,10 +17,21 @@
   #start{padding:8px 16px}
 }
 @media(max-width:600px){main{margin-top:8px}header{padding:8px 10px}.hud{gap:6px;margin-bottom:8px}.pill{padding:6px 10px}.controls{margin:10px auto}.controls button{min-width:48px;padding:9px}}
+
+.top-account{display:grid;grid-template-columns:auto minmax(7rem,11rem) auto;gap:5px 9px;justify-items:start}
+.top-account input{width:100%!important;max-width:none!important;border:1px solid #8ab78e;background:#fffef4;color:#17483e}
+.top-account label{font-weight:800}
+#saveName{background:#226849;color:white;white-space:nowrap;box-shadow:0 2px 0 #123e32}
+#saveName:hover:not(:disabled){background:#174d39}
+#saveName[data-saved="true"]{color:#17483e;background:#c5edb6;box-shadow:none}
+#saveName:disabled{opacity:.65;cursor:default}
+.save-status{grid-column:2/-1;font-size:.875rem;line-height:1.25;min-height:1.25em}
+button:focus-visible,input:focus-visible{outline:3px solid #226849;outline-offset:3px}
+@media(max-width:390px){.top-account{gap:5px;grid-template-columns:auto minmax(5rem,1fr) auto;width:100%}#saveName{padding:10px}}
 </style>
 </head>
 <body>
-<header><nav><div class="brand">🐸 Hopping Frogs</div><div class="top-account"><strong>Player</strong><input id="username" maxlength="30" placeholder="Your username" aria-label="Your username"><button id="saveName" type="button">Save</button></div></nav></header>
+<header><nav><div class="brand">🐸 Hopping Frogs</div><div class="top-account"><label for="username">Player</label><input id="username" maxlength="30" placeholder="Your name" aria-describedby="saveStatus" autocomplete="off"><button id="saveName" type="button">Save name</button><span id="saveStatus" class="save-status" role="status">Progress is stored in this browser.</span></div></nav></header>
 <main>
 <div class="hud">
   <div class="pill" id="level">Level 1/5</div>
@@ -34,7 +45,7 @@
 <canvas id="game" width="960" height="600" tabindex="0" aria-label="Hopping Frogs tag game"></canvas>
 <div class="overlay" id="overlay"><div>
   <h1 id="overlayTitle">Hopping Frogs</h1>
-  <p id="overlayText">Move with arrow keys or WASD. You are It on every level. Hop into each frog to freeze it and earn one coin! Frogs run away, and they get faster up to Level 5. Coins stay saved with your name.</p>
+  <p id="overlayText">Move with arrow keys or WASD. You are It on every level. Hop into each frog to freeze it and earn one coin! Frogs run away, and they get faster up to Level 5. Coins and best times are saved in this browser under your player name.</p>
   <p id="bestTime" class="best-time">Level 1 best: --:--</p>
   <p id="highest" class="best-time">Highest level: —</p>
   <p id="cheer" class="cheer"></p>
@@ -52,6 +63,7 @@ const BEST_KEY='hopping-frogs-best';
 const COIN_KEY='hopping-frogs-coins';
 const LEVEL_KEY='hopping-frogs-level';
 const MUTE_KEY='hopping-frogs-muted';
+const NAME_KEY='hopping-frogs-player-name';
 const MAX_LEVEL=5;
 // Player hops at 230. Level 1 flees slowly enough for a kid to catch. Each later level is faster.
 const FLEE_SPEED=[64,102,140,172,198];
@@ -72,6 +84,8 @@ const bestTimeEl=document.getElementById('bestTime');
 const highestEl=document.getElementById('highest');
 const cheerEl=document.getElementById('cheer');
 const username=document.getElementById('username');
+const saveBtn=document.getElementById('saveName');
+const saveStatus=document.getElementById('saveStatus');
 const startBtn=document.getElementById('start');
 const muteBtn=document.getElementById('mute');
 const overlayTitle=document.getElementById('overlayTitle');
@@ -84,7 +98,23 @@ const keys={up:false,down:false,left:false,right:false};
 
 // Sounds are synthesized here — no audio files. Nothing plays until Start Game.
 let audioCtx=null;
-let muted=localStorage.getItem(MUTE_KEY)==='1';
+let muted=false;
+try {
+  muted=localStorage.getItem(MUTE_KEY)==='1';
+  const remembered=localStorage.getItem(NAME_KEY);
+  if(remembered){playerName=remembered.slice(0,30);username.value=playerName;}
+} catch {}
+function updateNameControls(message){
+  username.disabled=running;
+  saveBtn.disabled=running;
+  if(running){
+    saveStatus.textContent='Finish this level to change player.';
+  } else if(message!==undefined) {
+    saveStatus.textContent=message;
+  } else if(saveStatus.textContent==='Finish this level to change player.') {
+    saveStatus.textContent='Progress is stored in this browser.';
+  }
+}
 
 function botSpeed(index){return FLEE_SPEED[level-1]+(index%3)*5}
 function makeFrog(name,id,x,y,index,isPlayer=false){
@@ -154,7 +184,7 @@ function showHighest(){
   const n=highestFor(currentName());
   highestEl.textContent=n?'Highest level: '+n:'Highest level: —';
 }
-function showProfile(){showBestTime();showHighest();updateHud()}
+function showProfile(){showBestTime();showHighest();updateHud();updateNameControls()}
 function updateTimer(now){
   const text='Time: '+formatTime(now-roundStart);
   if(timerEl.textContent!==text)timerEl.textContent=text;
@@ -369,90 +399,96 @@ function bendLeg(ax,ay,bx,by,cx,cy,width,color){
   ctx.arc(cx,cy,width*.45,0,Math.PI*2);
   ctx.fill();
 }
+function frogShade(hex,amount){
+  const n=parseInt(hex.slice(1),16);
+  const to=amount>0?255:0, mix=Math.abs(amount);
+  const c=v=>Math.round(v+(to-v)*mix);
+  return 'rgb('+c(n>>16)+','+c((n>>8)&255)+','+c(n&255)+')';
+}
+function frogOval(x,y,rx,ry,fill,angle=0){
+  ctx.fillStyle=fill;
+  ctx.beginPath();
+  ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);
+  ctx.fill();
+}
+function frogVolume(x,y,r,color){
+  const g=ctx.createRadialGradient(x-r*.33,y-r*.43,r*.04,x,y,r);
+  g.addColorStop(0,frogShade(color,.66));
+  g.addColorStop(.47,frogShade(color,.14));
+  g.addColorStop(.77,color);
+  g.addColorStop(1,frogShade(color,-.49));
+  return g;
+}
 function drawFrog(f,isIt){
-  const frozen=isFrozen(f);
+  const frozen=isFrozen(f),r=f.r;
   const air=f.id==='player'?(f.air||0):0;
   const squash=f.id==='player'&&f.hopping&&air<.35?(0.35-air)/.35:0;
-  const scaleX=1+squash*.3-air*.18;
-  const scaleY=1-squash*.24+air*.32;
-  const phaseX=f.drawX==null?f.x:f.drawX,phaseY=f.drawY==null?f.y:f.drawY;
-  const kick=f.id==='player'?air:(frozen?0.08:.28+.22*Math.sin((phaseX+phaseY)*.08));
-  const body=frozen?'#b7e3f2':f.color;
-  const limb=frozen?'#8ec5d8':f.color;
-  const r=f.r;
+  const phaseX=f.drawX??f.x,phaseY=f.drawY??f.y;
+  const kick=f.id==='player'?air:(frozen?.08:.28+.22*Math.sin((phaseX+phaseY)*.08));
+  const skin=frozen?'#80c2e5':f.color;
+  const dark=frogShade(skin,-.54);
   ctx.save();
   ctx.translate(f.x,f.y);
-  if(f.id==='player'){
-    ctx.fillStyle='rgba(23,72,62,'+(0.2+(1-air)*.16)+')';
-    ctx.beginPath();
-    ctx.ellipse(0,r*.72,r*(.4+(1-air)*.38),r*.18,0,0,Math.PI*2);
-    ctx.fill();
-  }
+  const shadow=ctx.createRadialGradient(0,0,r*.2,0,0,r*1.26);
+  shadow.addColorStop(0,'rgba(11,44,40,'+(.45-air*.22)+')');
+  shadow.addColorStop(1,'rgba(11,44,40,0)');
+  ctx.save();
+  ctx.translate(1,r*.79);
+  ctx.scale(1,.38);
+  frogOval(0,0,r*1.26,r*1.26,shadow);
+  ctx.restore();
   ctx.translate(0,-air*34);
   ctx.save();
-  ctx.scale(scaleX,scaleY);
-  // Hind legs fold out to the sides and kick back in the air.
-  const kneeY=r*(.28-kick*.55),footY=r*(.62-kick*.7);
-  const kneeX=r*(.95+kick*.2),footX=r*(.42+kick*.35);
-  bendLeg(-r*.2,r*.05,-kneeX,kneeY,-footX,footY,r*.3,limb);
-  bendLeg(r*.2,r*.05,kneeX,kneeY,footX,footY,r*.3,limb);
-  ctx.fillStyle=body;
-  ctx.strokeStyle=frozen?'#e9f8ff':'#315f52';
-  ctx.lineWidth=frozen?4:3;
-  ctx.beginPath();
-  ctx.ellipse(0,r*.08,r*.95,r*.62,0,0,Math.PI*2);
-  ctx.fill();ctx.stroke();
-  ctx.fillStyle=frozen?'#e7f7ff':(f.id==='player'?'#f4e7a4':'#f7f3d8');
-  ctx.beginPath();
-  ctx.ellipse(0,r*.22,r*.46,r*.3,0,0,Math.PI*2);
-  ctx.fill();
-  // Front legs are smaller and reach forward as the frog leaves the ground.
-  const handY=r*(.58-kick*.38),handX=r*(.28+kick*.28);
-  bendLeg(-r*.16,r*.18,-r*(.4+kick*.08),r*(.4-kick*.22),-handX,handY,r*.16,limb);
-  bendLeg(r*.16,r*.18,r*(.4+kick*.08),r*(.4-kick*.22),handX,handY,r*.16,limb);
-  ctx.strokeStyle=frozen?'#5f8fa3':'#1d4a38';
-  ctx.fillStyle=frozen?'#6aa3b8':'#1d4a38';
-  ctx.lineWidth=Math.max(2,r*.12);
-  ctx.beginPath();
-  ctx.arc(0,r*.02,r*.4,.15*Math.PI,.85*Math.PI);
-  ctx.stroke();
-  if(frozen){
-    ctx.fillStyle='rgba(255,255,255,.45)';
-    ctx.beginPath();
-    ctx.ellipse(-r*.12,0,r*.4,r*.2,-.5,0,Math.PI*2);
-    ctx.fill();
+  ctx.scale(1+squash*.3-air*.18,1-squash*.24+air*.32);
+  // Rounded haunches, folded legs and webbed toes.
+  for(const side of [-1,1]){
+    const hx=side*r*(.83+.12*kick),hy=r*(.29-.43*kick);
+    const fx=side*r*(.66+.31*kick),fy=r*(.73-.61*kick);
+    frogOval(hx,hy,r*.43,r*.27,dark,-side*.56);
+    frogOval(hx,hy-r*.035,r*.395,r*.235,frogVolume(hx,hy,r*.46,skin),-side*.56);
+    for(let toe=-1;toe<=1;toe++){
+      frogOval(fx+toe*r*.108,fy+Math.abs(toe)*r*.014,r*.087,r*.15,frogShade(skin,-.17),side*.32+toe*.2);
+    }
   }
-  ctx.strokeStyle=frozen?'#e9f8ff':'#315f52';
-  ctx.lineWidth=3;
-  ctx.fillStyle=frozen?'#d7f3fb':body;
+  frogOval(0,r*.09,r*.94,r*.63,dark);
+  frogOval(0,r*.06,r*.90,r*.60,frogVolume(0,r*.08,r*.96,skin));
+  const belly=frozen?'#c3eaf7':isIt?'#eed894':'#e7eab2';
+  frogOval(0,r*.35,r*.55,r*.27,frogVolume(0,r*.32,r*.62,belly));
+  for(const side of [-1,1]){
+    const handX=side*r*(.43+.13*kick),handY=r*(.59-.28*kick);
+    frogOval(handX,handY,r*.19,r*.11,frogVolume(handX,handY,r*.21,skin),side*.28);
+  }
+  for(const side of [-1,1]){
+    const x=side*r*.41,y=-r*.39;
+    frogOval(x,y,r*.36,r*.38,dark);
+    frogOval(x,y-r*.018,r*.33,r*.35,frogVolume(x,y,r*.4,skin));
+    frogOval(x,y-r*.026,r*.223,r*.243,frogVolume(x,y,r*.254,'#ffffed'));
+    frogOval(x+r*.027,y,r*.129,r*.153,frozen?'#396b87':'#16392e');
+    frogOval(x-r*.017,y-r*.064,r*.043,r*.048,'#fff');
+  }
+  ctx.strokeStyle=dark;
+  ctx.lineWidth=Math.max(1.45,r*.078);
+  ctx.lineCap='round';
   ctx.beginPath();
-  ctx.arc(-r*.36,-r*.58,r*.34,0,Math.PI*2);
-  ctx.arc(r*.36,-r*.58,r*.34,0,Math.PI*2);
-  ctx.fill();ctx.stroke();
-  ctx.fillStyle='white';
-  ctx.beginPath();
-  ctx.arc(-r*.36,-r*.6,r*.16,0,Math.PI*2);
-  ctx.arc(r*.36,-r*.6,r*.16,0,Math.PI*2);
-  ctx.fill();
-  ctx.fillStyle=frozen?'#5f8fa3':'#183d34';
-  ctx.beginPath();
-  ctx.arc(-r*.36,-r*.6,r*.07,0,Math.PI*2);
-  ctx.arc(r*.36,-r*.6,r*.07,0,Math.PI*2);
-  ctx.fill();
+  ctx.moveTo(-r*.38,r*.15);
+  ctx.quadraticCurveTo(0,r*.40,r*.38,r*.15);
+  ctx.stroke();
+  frogOval(-r*.59,r*.12,r*.11,r*.052,'rgba(255,248,213,.31)',-.24);
+  frogOval(r*.59,r*.12,r*.11,r*.052,'rgba(255,248,213,.27)',.24);
   ctx.restore();
   ctx.fillStyle=frozen?'#1d4e63':'#173b31';
   ctx.font='bold 13px system-ui';
   ctx.textAlign='center';
   ctx.fillText(shownName(f),0,r+24);
-  if(frozen){
-    ctx.font='bold '+Math.round(r*.9)+'px system-ui';
+  if(frozen||isIt){
+    const mark=frozen?'❄':'IT!';
+    ctx.font=frozen?'bold '+Math.round(r*.9)+'px system-ui':'bold 14px system-ui';
     ctx.lineWidth=3;
     ctx.strokeStyle='#17483e';
-    ctx.strokeText('❄',0,-r-10);
-    ctx.fillStyle='#f4fbff';
-    ctx.fillText('❄',0,-r-10);
+    ctx.strokeText(mark,0,-r-12);
+    ctx.fillStyle=frozen?'#f4fbff':'#fff4a8';
+    ctx.fillText(mark,0,-r-12);
   }
-  if(isIt){ctx.fillStyle='#fff4a8';ctx.font='bold 14px system-ui';ctx.fillText('IT!',0,-r-16)}
   ctx.restore();
 }
 function drawFrogWrapped(f,isIt){
@@ -523,15 +559,27 @@ function frame(now){
   lastTime=now;
   update(now,dt);
   if(running)updateTimer(now);
+  if(username.disabled!==running)updateNameControls();
   draw();
   requestAnimationFrame(frame);
 }
 
-function saveName(){
+function saveName(explicit=false){
+  if(running)return;
+  if(explicit&&!username.value.trim()){
+    updateNameControls('Enter a name first, or play as Player.');
+    username.focus();
+    return;
+  }
   playerName=currentName();
   username.value=playerName;
+  let persisted=false;
+  try{localStorage.setItem(NAME_KEY,playerName);persisted=true;}catch{}
+  saveBtn.textContent=persisted?'Saved ✓':'Save name';
+  saveBtn.dataset.saved=String(persisted);
   if(player){player.name=playerName;renderRoster()}
   showProfile();
+  updateNameControls(persisted?'Name saved in this browser.':'Storage unavailable. Name set for this session only.');
 }
 function beginLevel(n){
   level=n;
@@ -618,9 +666,14 @@ document.querySelectorAll('.controls button').forEach(button=>{
   button.addEventListener('pointercancel',release);
   button.addEventListener('lostpointercapture',release);
 });
-document.getElementById('saveName').addEventListener('click',saveName);
-username.addEventListener('keydown',e=>{if(e.key==='Enter')saveName()});
-username.addEventListener('input',showProfile);
+saveBtn.addEventListener('click',()=>saveName(true));
+username.addEventListener('keydown',e=>{if(e.key==='Enter')saveName(true)});
+username.addEventListener('input',()=>{
+  saveBtn.textContent='Save name';
+  saveBtn.dataset.saved='false';
+  showProfile();
+  updateNameControls('Save to remember this name in this browser.');
+});
 startBtn.addEventListener('click',()=>{
   if(overlayMode==='next'){saveName();startAudio();beginLevel(level+1)}
   else beginRun();
@@ -651,6 +704,11 @@ window.pond={
 
 showMute();
 showProfile();
+if(username.value){
+  saveBtn.textContent='Saved ✓';
+  saveBtn.dataset.saved='true';
+  updateNameControls('Saved name restored from this browser.');
+}
 placeFrogs();
 requestAnimationFrame(frame);
 </script>
