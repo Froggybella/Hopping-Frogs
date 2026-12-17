@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hopping Frogs | Preview</title>
+<title>Hopping Frogs</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%233c9b68'/%3E%3C/svg%3E">
 <style>
-:root{--ink:#17483e;--cream:#fff8d8;--gold:#ffdb70}*{box-sizing:border-box}body{margin:0;color:var(--ink);font-family:system-ui,sans-serif;background:linear-gradient(#98d5a7,#2f8177);min-height:100vh}header{background:#eff9df;border-bottom:4px solid #79bb7a;padding:12px 18px}nav{max-width:1100px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-size:1.35rem;font-weight:900}.top-account{max-width:1100px;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}#username{width:9rem;max-width:42vw}input,button{font:inherit;border:0;border-radius:999px;padding:10px 15px}button{background:var(--gold);color:var(--ink);font-weight:800;cursor:pointer}main{max-width:1000px;margin:18px auto;padding:0 12px}.hud{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.pill{background:var(--cream);border:2px solid #79bb7a;border-radius:999px;padding:8px 15px;font-weight:800}.mute{min-width:8.2rem}.game-wrap{position:relative;background:#83d0ae;border:5px solid #eff9df;border-radius:20px;overflow:hidden;box-shadow:0 8px 24px #17483e55;container-type:inline-size}canvas{display:block;width:100%;height:auto;touch-action:none}
-/* The start card sits on the pond. On a phone the pond is short, so the card
-   can scroll instead of clipping the Start Game button. */
-.overlay{position:absolute;inset:0;background:#17483ecc;display:flex;flex-direction:column;text-align:center;padding:16px;color:white;overflow-y:auto;overscroll-behavior:contain}.overlay[hidden]{display:none}.overlay>div{width:100%;max-width:520px;margin:auto}.overlay h1{font-size:clamp(2rem,7vw,3.2rem);margin:.2em 0}.overlay p{font-size:1.05rem;line-height:1.45;margin:.45em 0}.best-time{font-weight:800;color:var(--gold)}.cheer{font-weight:900;color:#fff4a8;margin:.2em 0}.cheer:empty{display:none}#start{margin-top:4px}.controls{display:flex;justify-content:center;gap:10px;margin:14px auto}.controls button{font-size:1.3rem;min-width:52px}.roster{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px}.frog-name{background:#eff9df;border-radius:999px;padding:5px 10px;font-weight:700}.frog-name.tagged{background:#c5ebf7;color:#1d4e63;text-decoration:line-through}
+:root{--ink:#17483e;--cream:#fff8d8;--gold:#ffdb70}*{box-sizing:border-box}body{margin:0;color:var(--ink);font-family:system-ui,sans-serif;background:linear-gradient(#98d5a7,#2f8177);min-height:100vh}header{background:#eff9df;border-bottom:4px solid #79bb7a;padding:12px 18px}nav{max-width:1100px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-size:1.35rem;font-weight:900}.top-account{max-width:1100px;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}#username{width:9rem;max-width:42vw}input,button{font:inherit;border:0;border-radius:999px;padding:10px 15px}button{background:var(--gold);color:var(--ink);font-weight:800;cursor:pointer}main{max-width:1000px;margin:18px auto;padding:0 12px}.hud{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.pill{background:var(--cream);border:2px solid #79bb7a;border-radius:999px;padding:8px 15px;font-weight:800}.mute{min-width:8.2rem}.game-wrap{position:relative;background:#83d0ae;border:5px solid #eff9df;border-radius:20px;overflow:hidden;box-shadow:0 8px 24px #17483e55;container-type:inline-size}canvas{display:block;width:min(100%,calc((100dvh - 188px) * var(--pond-aspect,1.6)));height:auto;max-width:100%;margin-inline:auto;touch-action:none}
+/* The start card sits on the pond. Short screens shrink the card so Start,
+   Next Level, and Play Again stay on screen without scrolling. */
+.overlay{position:absolute;inset:0;background:#17483ecc;display:flex;flex-direction:column;text-align:center;padding:16px;color:white;overflow:hidden;overscroll-behavior:contain}.overlay[hidden]{display:none}.overlay>div{width:100%;max-width:520px;max-height:100%;margin:auto;display:flex;flex-direction:column;min-height:0}.overlay h1{font-size:clamp(2rem,7vw,3.2rem);margin:.2em 0;flex:none}.overlay p{font-size:1.05rem;line-height:1.45;margin:.45em 0;flex:none}#overlayText{flex:1 1 auto;min-height:0;overflow:hidden}.best-time{font-weight:800;color:var(--gold)}.cheer{font-weight:900;color:#fff4a8;margin:.2em 0}.cheer:empty{display:none}#start{margin-top:4px;flex:none}.controls{display:flex;justify-content:center;gap:10px;margin:14px auto;position:static}.controls button{font-size:1.3rem;min-width:52px}.roster{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px}.frog-name{background:#eff9df;border-radius:999px;padding:5px 10px;font-weight:700}.frog-name.tagged{background:#c5ebf7;color:#1d4e63;text-decoration:line-through}
 @container (max-width: 440px){
   .overlay{padding:8px 10px}
   .overlay h1{font-size:1.35rem;margin:0}
@@ -34,7 +34,34 @@ button:focus-visible,input:focus-visible{outline:3px solid #226849;outline-offse
 #pondEvent[hidden]{display:none}
 #pondEvent[data-kind="safe"]{background:#d8f8f3;border-color:#42a39b}
 .controls button{touch-action:none;user-select:none;-webkit-user-select:none;min-height:48px}
-@media(max-width:620px){.hud .pill{font-size:.85rem;padding:4px 8px}.mute{min-width:0;font-size:.85rem;padding:5px 9px}.controls{position:sticky;bottom:0;z-index:2;padding:7px 4px;margin:4px auto 8px;background:#d9f0d9f2;border-radius:15px}.controls button{flex:0 1 64px}}
+@media(max-width:620px){.hud .pill{font-size:.85rem;padding:4px 8px}.mute{min-width:0;font-size:.85rem;padding:5px 9px}.controls{position:static;z-index:auto;padding:7px 4px;margin:6px auto 8px;background:#d9f0d9f2;border-radius:15px}.controls button{flex:0 1 64px}}
+@media(max-height:700px){
+  header{padding:6px 10px}
+  main{margin-top:6px}
+  .hud{margin-bottom:6px}
+  canvas{width:min(100%,calc((100dvh - 176px) * var(--pond-aspect,1.6)))}
+}
+@media(max-height:520px){
+  header{padding:3px 8px}
+  main{margin-top:4px}
+  .hud{gap:4px;margin-bottom:4px}
+  .hud .pill,.hud .mute{font-size:.8rem;padding:3px 7px}
+  canvas{width:min(100%,calc((100dvh - 132px) * var(--pond-aspect,1.6)))}
+  .overlay{padding:6px 8px}
+  .overlay h1{font-size:1.05rem;margin:0}
+  .overlay p{font-size:.72rem;line-height:1.15;margin:.08em 0}
+  #overlayText{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3}
+  #start{padding:6px 12px;margin-top:2px}
+  .controls{margin:4px auto}
+  .roster{margin:4px}
+}
+@media(max-width:360px),(max-height:640px) and (max-width:430px){
+  .overlay{padding:8px}
+  .overlay h1{font-size:1.15rem;margin:0}
+  .overlay p{font-size:.78rem;line-height:1.2;margin:.12em 0}
+  #overlayText{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4}
+  #start{padding:7px 14px}
+}
 @media(orientation:landscape) and (max-height:520px) and (pointer:coarse){
 header{padding:3px 10px}nav{gap:4px}main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;margin:4px auto}
 .hud,.roster{grid-column:1/-1;margin:0}.hud{gap:4px}.hud .pill,.hud .mute{font-size:.83rem;padding:4px 8px;min-width:0}
@@ -110,6 +137,7 @@ const PLAYERS_KEY='hopping-frogs-played';
 const SHARING_KEY='hopping-frogs-share-scores';
 const PROFILE_IDS_KEY='hopping-frogs-score-ids';
 const NAME_KEY='hopping-frogs-player-name';
+const DISPLAY_KEY='hopping-frogs-name-display';
 const MAX_LEVEL=5;
 // Player hops at 230. Level 1 flees slowly enough for a kid to catch. Each later level is faster.
 const FLEE_SPEED=[64,102,140,172,198];
@@ -178,6 +206,7 @@ function resizeView(){
   const portrait=window.matchMedia('(max-width: 620px) and (orientation: portrait)').matches;
   const landscape=window.matchMedia('(orientation: landscape) and (max-height: 520px) and (pointer: coarse)').matches;
   [viewW,viewH]=portrait?PHONE_VIEW:landscape?LANDSCAPE_VIEW:DESKTOP_VIEW;
+  document.documentElement.style.setProperty('--pond-aspect',String(viewW/viewH));
   const ratio=clamp(window.devicePixelRatio||1,1,2);
   canvas.width=Math.round(viewW*ratio);
   canvas.height=Math.round(viewH*ratio);
@@ -188,7 +217,7 @@ function followPlayer(){
   camY=clamp(player.y-viewH/2,0,POND_H-viewH);
 }
 let player,bots=[],tagged=new Set(),itId='player',playerName='Player',running=false,lastTime=0,lastTag=0;
-let roundStart=0,lastBump=0,lastHop=0,tagLog=[],level=1,overlayMode='start';
+let roundStart=0,lastBump=0,lastHop=0,tagLog=[],level=1,overlayMode='start',runName='Player';
 const keys={up:false,down:false,left:false,right:false};
 
 // Sounds are synthesized here — no audio files. Nothing plays until Start Game.
@@ -198,6 +227,7 @@ try {
   muted=localStorage.getItem(MUTE_KEY)==='1';
   const remembered=localStorage.getItem(NAME_KEY);
   if(remembered){playerName=remembered.slice(0,30);username.value=playerName;}
+  runName=playerName;
 } catch {}
 function updateNameControls(message){
   username.disabled=running;
@@ -216,6 +246,33 @@ function makeFrog(name,id,x,y,index,isPlayer=false){
   return {x,y,r:isPlayer?22:20,speed:isPlayer?BASE_PLAYER_SPEED:botSpeed(index),name,id,color:isPlayer?'#3c9b68':COLORS[index%COLORS.length],targetX:null,targetY:null,turnAt:0,hopDist:0,air:0,hopping:false,fleeJitter:0,slot:(index+.5)/NAMES.length*Math.PI*2};
 }
 function currentName(){return username.value.trim()||'Player'}
+function nameKey(name){
+  const trimmed=String(name??'').trim();
+  return (trimmed||'Player').toLowerCase();
+}
+function valueFor(map,name){
+  const key=nameKey(name);
+  if(Object.prototype.hasOwnProperty.call(map,key))return map[key];
+  const legacy=Object.keys(map).find(k=>String(k).trim().toLowerCase()===key);
+  return legacy===undefined?undefined:map[legacy];
+}
+function setFor(map,name,value){
+  const key=nameKey(name);
+  for(const raw of Object.keys(map)){
+    if(raw!==key&&String(raw).trim().toLowerCase()===key)delete map[raw];
+  }
+  map[key]=value;
+}
+function rememberDisplay(typed){
+  const label=String(typed??'').trim()||'Player';
+  const all=readMap(DISPLAY_KEY);
+  all[nameKey(label)]=label;
+  writeMap(DISPLAY_KEY,all);
+}
+function displayFor(key){
+  const saved=readMap(DISPLAY_KEY)[key];
+  return typeof saved==='string'&&saved.trim()?saved.trim():key;
+}
 function nameClash(name){return NAMES.some(bot=>bot.toLowerCase()===String(name).trim().toLowerCase())}
 // If your username is already a bot (Bobby), the list and your frog say You.
 function shownName(f){return f.id==='player'&&nameClash(playerName)?'You':f.name}
@@ -233,7 +290,7 @@ function readBests(){return readMap(BEST_KEY)}
 function writeBests(data){writeMap(BEST_KEY,data)}
 // Older games stored one number per name. That time belongs to Level 1.
 function levelsFor(name){
-  const value=readBests()[name];
+  const value=valueFor(readBests(),name);
   if(typeof value==='number'&&isFinite(value)&&value>=0)return{1:value};
   if(value&&typeof value==='object')return Object.assign({},value);
   return {};
@@ -246,25 +303,87 @@ function saveBest(name,lvl,ms){
   const all=readBests();
   const levels=levelsFor(name);
   levels[lvl]=ms;
-  all[name]=levels;
+  setFor(all,name,levels);
   writeBests(all);
 }
 function coinTotalFor(name){
-  const value=readMap(COIN_KEY)[name];
+  const value=valueFor(readMap(COIN_KEY),name);
   return typeof value==='number'&&isFinite(value)&&value>=0?Math.floor(value):0;
 }
 function awardCoin(name){
   const all=readMap(COIN_KEY);
-  all[name]=coinTotalFor(name)+1;
+  setFor(all,name,coinTotalFor(name)+1);
   writeMap(COIN_KEY,all);
 }
 function highestFor(name){
-  const value=readMap(LEVEL_KEY)[name];
+  const value=valueFor(readMap(LEVEL_KEY),name);
   return typeof value==='number'&&isFinite(value)&&value>=1?Math.min(MAX_LEVEL,Math.floor(value)):0;
 }
 function noteCleared(name,lvl){
   const all=readMap(LEVEL_KEY);
-  if(lvl>highestFor(name)){all[name]=lvl;writeMap(LEVEL_KEY,all)}
+  if(lvl>highestFor(name)){setFor(all,name,lvl);writeMap(LEVEL_KEY,all)}
+}
+function mergeBestTimes(values){
+  const out={};
+  for(const value of values){
+    const times=typeof value==='number'?{1:value}:value;
+    if(!times||typeof times!=='object')continue;
+    for(const [lvl,ms] of Object.entries(times)){
+      if(typeof ms!=='number'||!isFinite(ms)||ms<0)continue;
+      if(out[lvl]==null||ms<out[lvl])out[lvl]=ms;
+    }
+  }
+  return out;
+}
+function mergeNumber(values){
+  let best=null;
+  for(const value of values){
+    if(typeof value==='number'&&isFinite(value)&&value>=0&&(best==null||value>best))best=Math.floor(value);
+  }
+  return best;
+}
+// Ann and ann are one player. Keep the better record and the typed spelling.
+function migrateNameKeys(){
+  const bags=[BEST_KEY,COIN_KEY,LEVEL_KEY,PLAYERS_KEY,SHARING_KEY,PROFILE_IDS_KEY];
+  const maps=Object.fromEntries(bags.map(key=>[key,readMap(key)]));
+  const display=readMap(DISPLAY_KEY);
+  const groups=new Map();
+  for(const map of Object.values(maps)){
+    for(const raw of Object.keys(map)){
+      const key=String(raw).trim().toLowerCase();
+      if(!key)continue;
+      if(!groups.has(key))groups.set(key,[]);
+      if(!groups.get(key).includes(raw))groups.get(key).push(raw);
+    }
+  }
+  for(const [key,raws] of groups){
+    const pretty=raws.map(raw=>String(raw).trim()).find(raw=>raw.toLowerCase()===key&&raw!==key);
+    if(!display[key])display[key]=pretty||raws[0].trim()||key;
+  }
+  writeMap(DISPLAY_KEY,display);
+  for(const storageKey of bags){
+    const map=maps[storageKey];
+    let changed=false;
+    for(const [key,raws] of groups){
+      const present=raws.filter(raw=>Object.prototype.hasOwnProperty.call(map,raw));
+      if(!present.length)continue;
+      const values=present.map(raw=>map[raw]);
+      let merged=values[0];
+      if(storageKey===BEST_KEY)merged=mergeBestTimes(values);
+      else if(storageKey===COIN_KEY||storageKey===LEVEL_KEY)merged=mergeNumber(values);
+      else if(storageKey===PLAYERS_KEY)merged=true;
+      else if(storageKey===SHARING_KEY)merged=values.some(value=>value===true);
+      else if(storageKey===PROFILE_IDS_KEY){
+        const preferred=present.includes(key)?map[key]:values.find(value=>typeof value==='string'&&value);
+        merged=typeof preferred==='string'?preferred:values.find(value=>typeof value==='string')||values[0];
+      }
+      for(const raw of present){
+        if(raw!==key){delete map[raw];changed=true;}
+      }
+      if(map[key]===undefined||JSON.stringify(map[key])!==JSON.stringify(merged)){map[key]=merged;changed=true;}
+    }
+    if(changed)writeMap(storageKey,map);
+  }
 }
 function formatTime(ms){
   const total=Math.max(0,Math.floor(ms/1000));
@@ -282,20 +401,26 @@ function showHighest(){
 function showProfile(){showBestTime();showHighest();updateHud();updateNameControls();renderRankings()}
 function markPlayed(name){
   const played=readMap(PLAYERS_KEY);
-  if(!played[name]){played[name]=true;writeMap(PLAYERS_KEY,played)}
+  if(!valueFor(played,name)){setFor(played,name,true);writeMap(PLAYERS_KEY,played)}
 }
 function rankRecord(name,levels,coins,highest){
-  const saved=levels[name];
+  const saved=valueFor(levels,name);
   const times=typeof saved==='number'?{1:saved}:saved||{};
   const bestLevel=[1,2,3,4,5].filter(n=>Number.isFinite(times[n])&&times[n]>=0).pop()||0;
-  const cleared=Math.max(bestLevel,clamp(Math.floor(Number(highest[name])||0),0,MAX_LEVEL));
-  return {name,cleared,ms:cleared&&Number.isFinite(times[cleared])&&times[cleared]>=0?times[cleared]:null,
-    coins:Number.isSafeInteger(coins[name])&&coins[name]>0?coins[name]:0};
+  const high=valueFor(highest,name);
+  const cleared=Math.max(bestLevel,clamp(Math.floor(Number(high)||0),0,MAX_LEVEL));
+  const coin=valueFor(coins,name);
+  return {name:displayFor(nameKey(name)),key:nameKey(name),cleared,ms:cleared&&Number.isFinite(times[cleared])&&times[cleared]>=0?times[cleared]:null,
+    coins:Number.isSafeInteger(coin)&&coin>0?coin:0};
 }
 function localRankings(){
   const levels=readMap(BEST_KEY),coins=readMap(COIN_KEY),highest=readMap(LEVEL_KEY);
-  const names=new Set([...Object.keys(readMap(PLAYERS_KEY)),...Object.keys(levels),...Object.keys(coins),...Object.keys(highest)]);
-  return [...names].filter(name=>name.trim()&&name.length<=30).map(name=>rankRecord(name,levels,coins,highest))
+  const keys=new Set();
+  for(const raw of [...Object.keys(readMap(PLAYERS_KEY)),...Object.keys(levels),...Object.keys(coins),...Object.keys(highest)]){
+    const key=String(raw).trim().toLowerCase();
+    if(key&&key.length<=30)keys.add(key);
+  }
+  return [...keys].map(key=>rankRecord(key,levels,coins,highest))
     .sort((a,b)=>b.cleared-a.cleared||(a.ms??Infinity)-(b.ms??Infinity)||b.coins-a.coins||a.name.localeCompare(b.name));
 }
 function renderRankings(){
@@ -303,16 +428,16 @@ function renderRankings(){
   const selected=running?playerName:currentName();
   rankScope.textContent=sharedRows?'Shared scores. Highest level first, then fastest time.':'Scores on this browser. Highest level first, then the fastest time on that level.';
   shareRankLabel.hidden=!scoreApi;
-  shareRank.checked=readMap(SHARING_KEY)[selected]===true;
+  shareRank.checked=valueFor(readMap(SHARING_KEY),selected)===true;
   rankRows.replaceChildren();
   if(!records.length){
     const row=document.createElement('tr'), cell=document.createElement('td');
     cell.colSpan=5;cell.className='rank-empty';cell.textContent=sharedRows?'No shared scores yet.':'No records yet. Start a game to appear here.';
     row.appendChild(cell);rankRows.appendChild(row);return;
   }
-  records.forEach(({name,cleared,ms,coins},i)=>{
+  records.forEach(({name,key,cleared,ms,coins},i)=>{
     const row=document.createElement('tr');
-    if(!sharedRows&&name===selected)row.className='current';
+    if(!sharedRows&&(key?key===nameKey(selected):nameKey(name)===nameKey(selected)))row.className='current';
     for(const value of [i+1,name,cleared||'—',ms==null?'—':formatTime(ms),coins]){
       const cell=document.createElement('td');cell.textContent=String(value);row.appendChild(cell);
     }
@@ -343,19 +468,20 @@ function recordSharedVisit(){
   if(!seen)scoreRequest('/visit',{}).then(refreshShared).catch(()=>{try{sessionStorage.removeItem('pond-shared-visit')}catch{}});
 }
 async function shareCurrentRecord(name){
-  if(!scoreApi||readMap(SHARING_KEY)[name]!==true)return;
+  if(!scoreApi||valueFor(readMap(SHARING_KEY),name)!==true)return;
   const record=rankRecord(name,readMap(BEST_KEY),readMap(COIN_KEY),readMap(LEVEL_KEY));
   if(!record.cleared||record.ms===null)return;
   try{
     const ids=readMap(PROFILE_IDS_KEY);
-    if(!ids[name]){ids[name]=crypto.randomUUID();writeMap(PROFILE_IDS_KEY,ids)}
-    await scoreRequest('/score',{id:ids[name],...record});
+    if(!valueFor(ids,name)){setFor(ids,name,crypto.randomUUID());writeMap(PROFILE_IDS_KEY,ids)}
+    const {key:profileKey,...payload}=record;
+    await scoreRequest('/score',{id:valueFor(readMap(PROFILE_IDS_KEY),name),...payload});
     await refreshShared();
   }catch{}
 }
 shareRank.addEventListener('change',()=>{
   const name=running?playerName:currentName(), prefs=readMap(SHARING_KEY);
-  prefs[name]=shareRank.checked;writeMap(SHARING_KEY,prefs);
+  setFor(prefs,name,shareRank.checked);writeMap(SHARING_KEY,prefs);
   if(shareRank.checked)shareCurrentRecord(name);
 });
 function updateTimer(now){
@@ -1117,6 +1243,7 @@ function saveName(explicit=false){
   }
   playerName=currentName();
   username.value=playerName;
+  rememberDisplay(playerName);
   let persisted=false;
   try{localStorage.setItem(NAME_KEY,playerName);persisted=true;}catch{}
   saveBtn.textContent=persisted?'Saved ✓':'Save name';
@@ -1144,6 +1271,7 @@ function beginLevel(n){
 }
 function beginRun(){
   saveName();
+  runName=playerName;
   startAudio();
   beginLevel(1);
 }
@@ -1222,8 +1350,11 @@ username.addEventListener('input',()=>{
   updateNameControls('Save to remember this name in this browser.');
 });
 startBtn.addEventListener('click',()=>{
-  if(overlayMode==='next'){saveName();startAudio();beginLevel(level+1)}
-  else beginRun();
+  if(overlayMode==='next'&&nameKey(currentName())===nameKey(runName)){
+    if(currentName()!==runName){saveName();runName=playerName;}
+    startAudio();
+    beginLevel(level+1);
+  }else beginRun();
 });
 muteBtn.addEventListener('click',()=>{
   muted=!muted;
@@ -1251,6 +1382,7 @@ window.pond={
 
 window.addEventListener('resize',resizeView);
 resizeView();
+migrateNameKeys();
 showMute();
 showProfile();
 if(username.value){
