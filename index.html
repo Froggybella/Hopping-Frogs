@@ -801,6 +801,9 @@ function finishLevel(now){
   }
   overlay.hidden=false;
   playFanfare();
+  // Coins from this level also go to the shared Frogtastic bank (the leaderboard is unchanged).
+  const earned=rewarded.size;
+  if(earned&&username.value.trim())sendToBank(playerName,'hopping-frogs',earned).then(pl=>{if(pl)cheerEl.textContent=(cheerEl.textContent?cheerEl.textContent+' ':'')+'🪙 +'+earned+' added to your Frogtastic bank!'});
 }
 
 function updatePlayerHop(moved,dt){
@@ -1393,6 +1396,15 @@ if(username.value){
 placeFrogs();
 requestAnimationFrame(frame);
 recordSharedVisit();
+
+// Frogtastic coin bank: coins earned here are added to the player's shared Frogtastic bank (Cloudflare).
+// Each reward gets a one-time eventId, waits in this browser if the internet drops, and is retried later.
+const BANK_API='https://frogtastic-api.hopping-frogs-game.workers.dev',BANK_QUEUE='frogtasticBankQueueV1';let bankFlushing=null;
+function bankQueue(){try{const q=JSON.parse(localStorage.getItem(BANK_QUEUE)||'[]');return Array.isArray(q)?q:[]}catch{return []}}
+function saveBankQueue(q){try{localStorage.setItem(BANK_QUEUE,JSON.stringify(q.slice(-100)))}catch{}}
+function flushBank(){if(bankFlushing)return bankFlushing.then(()=>flushBank());bankFlushing=(async()=>{let last=null;for(const ev of bankQueue()){let res,data=null;try{res=await fetch(BANK_API+'/earn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ev),credentials:'omit',signal:AbortSignal.timeout(8000)});data=await res.json()}catch{break}if(res.status===429||res.status>=500)break;saveBankQueue(bankQueue().filter(e=>e.eventId!==ev.eventId));if(res.ok&&data&&data.player&&!data.duplicate&&ev.name.toLowerCase()===data.player.key)last=data.player}return last})().finally(()=>{bankFlushing=null});return bankFlushing}
+function sendToBank(name,game,amount){name=String(name||'').trim().replace(/\s+/g,' ');amount=Math.floor(amount);if(name.length<2||name.length>30||!(amount>0))return Promise.resolve(null);const q=bankQueue();q.push({name,game,amount,eventId:crypto.randomUUID()});saveBankQueue(q);return flushBank()}
+window.addEventListener('online',()=>flushBank());if(bankQueue().length)flushBank();
 </script>
 </body>
 </html>
